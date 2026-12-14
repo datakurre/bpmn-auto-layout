@@ -308,20 +308,26 @@ function buildBenchmarkItems(results) {
 
   return results
     .filter((r) => pngFiles.has(`${r.name}.png`))
-    .map((r) => ({
-      file: `benchmarks/${r.name}.png`,
-      bpmnFile: bpmnFiles.has(`${r.name}.bpmn`) ? `benchmarks/${r.name}.bpmn` : null,
-      title: `${capitalize(r.name)} Tier (${r.repeats} Repeats)`,
-      iteration: 'Bench',
-      category: 'Scale Benchmarks',
-      description: `Composed by chaining ${r.repeats} of the same motifs proven in iterations 01-24: ${r.nodeCount} nodes, ${r.edgeCount} edges, laid out in ${Math.round(r.elapsedMs)}ms (${r.msPerNode.toFixed(2)} ms/node), ${r.edgeCrossings} crossings, ${r.totalBends} bends.`,
-      tags: [
-        `${r.nodeCount} Nodes`,
-        `${Math.round(r.elapsedMs)}ms`,
-        `${r.edgeCrossings} Crossings`,
-        `${r.shapeOverlaps} Overlaps`,
-      ],
-    }));
+    .map((r) => {
+      const tierLabel = r.label || `${r.repeats} Repeats`;
+      const metricsSummary = `${r.nodeCount} nodes, ${r.edgeCount} edges, laid out in ${Math.round(r.elapsedMs)}ms (${r.msPerNode.toFixed(2)} ms/node), ${r.edgeCrossings} crossings, ${r.totalBends} bends.`;
+      return {
+        file: `benchmarks/${r.name}.png`,
+        bpmnFile: bpmnFiles.has(`${r.name}.bpmn`) ? `benchmarks/${r.name}.bpmn` : null,
+        title: `${capitalize(r.name)} Tier (${tierLabel})`,
+        iteration: 'Bench',
+        category: 'Scale Benchmarks',
+        description: r.description
+          ? `${r.description} (${metricsSummary})`
+          : `Composed by chaining ${r.repeats} of the same motifs proven in iterations 01-24: ${metricsSummary}`,
+        tags: [
+          `${r.nodeCount} Nodes`,
+          `${Math.round(r.elapsedMs)}ms`,
+          `${r.edgeCrossings} Crossings`,
+          `${r.shapeOverlaps} Overlaps`,
+        ],
+      };
+    });
 }
 
 export function generateGallery() {
@@ -406,9 +412,11 @@ function benchmarkTableSection(results) {
     <section class="benchmark-section">
       <h2 class="benchmark-title">Scale Benchmark Results</h2>
       <p class="subtitle" style="margin: 0 0 1.5rem;">
-        Diagrams composed by chaining the same motifs proven in iterations 01-24
-        (chains, branch/join, cycles, boundary events, subprocesses) into
-        progressively bigger processes, to find where layout correctness or
+        Stress-tests combining an ambitious multi-pool, multi-feature enterprise
+        collaboration (<code>medium</code> tier, exercising branching, swimlanes,
+        subprocesses, boundary events, compensation, and artifacts together) with
+        progressively larger repeated-motif processes from <code>calibration</code>
+        through <code>extreme</code> to find where layout correctness or
         performance breaks down. Rows highlighted in orange show a
         super-linear jump in per-node layout time versus the previous tier.
         See <code>test/benchmarks/scale-benchmark.test.ts</code>.

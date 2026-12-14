@@ -204,7 +204,7 @@
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_ExpediteReview_di" bpmnElement="Task_ExpediteReview">
-        <dc:Bounds x="1594" y="843" width="100" height="80" />
+        <dc:Bounds x="1692" y="843" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Gate_Approval_di" bpmnElement="Gate_Approval">
         <dc:Bounds x="1852" y="978" width="50" height="50" />
@@ -284,7 +284,7 @@
         <di:waypoint x="1877" y="978" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="IF_ExpediteJoin_di" bpmnElement="IF_ExpediteJoin">
-        <di:waypoint x="1694" y="883" />
+        <di:waypoint x="1792" y="883" />
         <di:waypoint x="1822" y="883" />
         <di:waypoint x="1822" y="1003" />
         <di:waypoint x="1852" y="1003" />
@@ -304,7 +304,7 @@
       <bpmndi:BPMNEdge id="IF_Timeout_di" bpmnElement="IF_Timeout">
         <di:waypoint x="1170" y="801" />
         <di:waypoint x="1170" y="883" />
-        <di:waypoint x="1594" y="883" />
+        <di:waypoint x="1692" y="883" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="IF_Disbursed_di" bpmnElement="IF_Disbursed">
         <di:waypoint x="2062" y="1003" />

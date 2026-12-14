@@ -10,6 +10,7 @@ import type { Bounds, Point } from '../types';
 import { LANE_MIN_HEIGHT } from '../di-constants';
 import { verticalSegmentHitsBox } from '../graph/obstacles';
 import { computeHeaderLabelLength } from '../graph/text-fit';
+import { collectScopeAssociations, isArtifact, partitionArtifacts } from './artifact-layout';
 
 const INNER_LANE_PADDING = 20;
 const OUTER_LANE_PADDING = 25;
@@ -39,9 +40,35 @@ function assignDescendantLanes(el: any, laneId: string, nodeToLane: Map<string, 
   }
 }
 
+function assignArtifactLanes(
+  process: any,
+  elementById: Map<string, any>,
+  ctx: { nodeToLane: Map<string, string>; fallbackLaneId: string }
+): void {
+  const { nodeToLane, fallbackLaneId } = ctx;
+  const elements = Array.from(elementById.values());
+  const artifacts = elements.filter((el) => isArtifact(el) && !nodeToLane.has(el.id));
+  if (artifacts.length === 0) {
+    return;
+  }
+  const associations = collectScopeAssociations(process, elements);
+  const { connected, unconnected } = partitionArtifacts(
+    artifacts,
+    associations,
+    new Set(nodeToLane.keys())
+  );
+  for (const { artifact, hostId } of connected) {
+    nodeToLane.set(artifact.id, nodeToLane.get(hostId)!);
+  }
+  for (const artifact of unconnected) {
+    nodeToLane.set(artifact.id, fallbackLaneId);
+  }
+}
+
 function buildNodeToLaneMap(
   rawLanes: any[],
-  shapes: Array<{ element: any; bounds: Bounds }>
+  shapes: Array<{ element: any; bounds: Bounds }>,
+  process: any
 ): Map<string, string> {
   const nodeToLane = new Map<string, string>();
   const elementById = new Map<string, any>(shapes.map((s) => [s.element.id, s.element]));
@@ -66,6 +93,11 @@ function buildNodeToLaneMap(
     }
   }
 
+  assignArtifactLanes(process, elementById, {
+    nodeToLane,
+    fallbackLaneId: rawLanes[rawLanes.length - 1].id,
+  });
+
   return nodeToLane;
 }
 
@@ -87,7 +119,7 @@ export function layoutProcessLanes(
   }
 
   const rawLanes = laneSets[0].lanes;
-  const nodeToLane = buildNodeToLaneMap(rawLanes, shapes);
+  const nodeToLane = buildNodeToLaneMap(rawLanes, shapes, process);
 
   const extents = rawLanes.map((lane: any) => {
     const laneElements = shapes.filter((s) => nodeToLane.get(s.element.id) === lane.id);

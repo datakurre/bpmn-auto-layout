@@ -4,39 +4,85 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { layoutProcess } from '../../src/index';
 import { scoreDiagram } from '../../src/layout-metrics';
-import { composeScaledProcess } from '../helpers/scale-motifs';
+import { composeMediumBenchmark } from '../helpers/medium-benchmark';
+import { composeScaledProcess, type ScaledProcessResult } from '../helpers/scale-motifs';
 
-// Stress-tests the layout pipeline with huge diagrams composed from the same
-// motifs proven in iterations 01-24 (chains, branch/join, cycles, boundary
-// events, subprocesses), at increasing size tiers, to find where correctness
-// or performance breaks down. Skipped by default so `npm test` stays fast;
-// run explicitly with `npm run benchmark:scale` (or `:extreme` for the
-// largest tier).
+// Stress-tests the layout pipeline across calibration, an ambitious multi-pool
+// multi-feature enterprise showcase (`medium`), and huge repeated-motif tiers
+// (`large`, `huge`, `extreme`, `breaking-point`) to find where correctness or
+// performance breaks down. Skipped by default so `npm test` stays fast; run
+// explicitly with `npm run benchmark:scale` (or `:extreme` for the largest tier).
 const OUTPUT_DIR = join(__dirname, 'output');
 
 interface Tier {
   name: string;
-  repeats: number;
+  label: string;
+  description?: string;
+  repeats?: number;
   timeoutMs: number;
   strict?: boolean;
   render?: boolean;
+  compose: () => Promise<ScaledProcessResult>;
 }
 
 const TIERS: Tier[] = [
-  { name: 'calibration', repeats: 4, timeoutMs: 15_000, strict: true, render: true },
-  { name: 'medium', repeats: 20, timeoutMs: 30_000, render: true },
-  { name: 'large', repeats: 60, timeoutMs: 60_000 },
-  { name: 'huge', repeats: 150, timeoutMs: 120_000 },
-  { name: 'extreme', repeats: 400, timeoutMs: 240_000 },
+  {
+    name: 'calibration',
+    label: '4 Repeats',
+    repeats: 4,
+    timeoutMs: 15_000,
+    strict: true,
+    render: true,
+    compose: () => composeScaledProcess({ repeats: 4 }),
+  },
+  {
+    name: 'medium',
+    label: 'Enterprise Multi-Feature Collaboration',
+    description:
+      'Multi-pool Order-to-Cash enterprise collaboration combining white-box swimlane pools, a black-box clearinghouse, inter-pool message flows, nested OR/AND/XOR & event-based gateways, conditional/default flows, bypass corridors, return-path loops, nested & ad-hoc & event subprocesses, interrupting/non-interrupting boundary events, compensation tasks & subprocesses, link/timer/signal events, and data/text artifacts.',
+    timeoutMs: 30_000,
+    strict: true,
+    render: true,
+    compose: () => composeMediumBenchmark(),
+  },
+  {
+    name: 'large',
+    label: '60 Repeats',
+    repeats: 60,
+    timeoutMs: 60_000,
+    compose: () => composeScaledProcess({ repeats: 60 }),
+  },
+  {
+    name: 'huge',
+    label: '150 Repeats',
+    repeats: 150,
+    timeoutMs: 120_000,
+    compose: () => composeScaledProcess({ repeats: 150 }),
+  },
+  {
+    name: 'extreme',
+    label: '400 Repeats',
+    repeats: 400,
+    timeoutMs: 240_000,
+    compose: () => composeScaledProcess({ repeats: 400 }),
+  },
 ];
 
 if (process.env.BENCHMARK_EXTREME) {
-  TIERS.push({ name: 'breaking-point', repeats: 1000, timeoutMs: 480_000 });
+  TIERS.push({
+    name: 'breaking-point',
+    label: '1000 Repeats',
+    repeats: 1000,
+    timeoutMs: 480_000,
+    compose: () => composeScaledProcess({ repeats: 1000 }),
+  });
 }
 
 interface TierResult {
   name: string;
-  repeats: number;
+  label: string;
+  description?: string;
+  repeats?: number;
   nodeCount: number;
   edgeCount: number;
   elapsedMs: number;
@@ -45,6 +91,7 @@ interface TierResult {
   totalBends: number;
   shapeOverlaps: number;
   edgeShapeCrossings: number;
+  nonOrthogonalSegments: number;
   status: 'ok' | 'error';
   error?: string;
 }
@@ -160,11 +207,9 @@ describe.skipIf(!process.env.BENCHMARK)(
 
     for (const tier of TIERS) {
       it(
-        `${tier.name} (${tier.repeats} repeats)`,
+        `${tier.name} (${tier.label})`,
         async () => {
-          const { xml, nodeCount, edgeCount } = await composeScaledProcess({
-            repeats: tier.repeats,
-          });
+          const { xml, nodeCount, edgeCount } = await tier.compose();
           const start = performance.now();
           let laidOutXml: string;
           try {
@@ -172,6 +217,8 @@ describe.skipIf(!process.env.BENCHMARK)(
           } catch (error) {
             results.push({
               name: tier.name,
+              label: tier.label,
+              description: tier.description,
               repeats: tier.repeats,
               nodeCount,
               edgeCount,
@@ -181,6 +228,7 @@ describe.skipIf(!process.env.BENCHMARK)(
               totalBends: Number.NaN,
               shapeOverlaps: Number.NaN,
               edgeShapeCrossings: Number.NaN,
+              nonOrthogonalSegments: Number.NaN,
               status: 'error',
               error: error instanceof Error ? error.message : String(error),
             });
@@ -190,6 +238,8 @@ describe.skipIf(!process.env.BENCHMARK)(
           const score = await scoreDiagram(laidOutXml);
           results.push({
             name: tier.name,
+            label: tier.label,
+            description: tier.description,
             repeats: tier.repeats,
             nodeCount,
             edgeCount,
@@ -199,6 +249,7 @@ describe.skipIf(!process.env.BENCHMARK)(
             totalBends: score.metrics.totalBends,
             shapeOverlaps: score.hardViolations.shapeOverlaps,
             edgeShapeCrossings: score.hardViolations.edgeShapeCrossings,
+            nonOrthogonalSegments: score.hardViolations.nonOrthogonalSegments,
             status: 'ok',
           });
 
@@ -215,6 +266,7 @@ describe.skipIf(!process.env.BENCHMARK)(
           if (tier.strict) {
             expect(score.hardViolations.shapeOverlaps).toBe(0);
             expect(score.hardViolations.edgeShapeCrossings).toBe(0);
+            expect(score.hardViolations.nonOrthogonalSegments).toBe(0);
           }
         },
         tier.timeoutMs

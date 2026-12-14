@@ -665,4 +665,54 @@ describe('Iteration 7: Swimlanes (Pools & Lanes)', () => {
     expect(subDelta).toBeGreaterThan(0);
     expect(childDelta).toBe(subDelta);
   });
+
+  it('shifts connected and disconnected artifacts with their assigned lane', () => {
+    const docEl = { id: 'Doc_In', $type: 'bpmn:DataObjectReference' };
+    const noteEl = { id: 'Note_Free', $type: 'bpmn:TextAnnotation', text: 'Policy' };
+    const task2 = {
+      id: 'T2',
+      $type: 'bpmn:Task',
+      dataInputAssociations: [{ id: 'DIA_1', sourceRef: [docEl] }],
+    };
+    const process = {
+      flowElements: [{ id: 'T1', $type: 'bpmn:Task' }, task2, docEl],
+      artifacts: [noteEl],
+      laneSets: [
+        {
+          lanes: [
+            {
+              id: 'Lane_1',
+              name: 'Very tall lane header that expands lane height well past default',
+              flowNodeRef: ['T1'],
+            },
+            { id: 'Lane_2', name: 'Second', flowNodeRef: ['T2'] },
+          ],
+        },
+      ],
+    };
+    const shapes = [
+      {
+        element: { id: 'T1', $type: 'bpmn:Task' },
+        bounds: { x: 180, y: 105, width: 100, height: 80 },
+      },
+      { element: task2, bounds: { x: 180, y: 210, width: 100, height: 80 } },
+      { element: docEl, bounds: { x: 212, y: 130, width: 36, height: 50 } },
+      { element: noteEl, bounds: { x: 180, y: 310, width: 100, height: 30 } },
+    ];
+
+    const origTask2Y = shapes[1].bounds.y;
+    const origDocY = shapes[2].bounds.y;
+    const origNoteY = shapes[3].bounds.y;
+    const result = layoutProcessLanes(process, shapes, {
+      startX: 100,
+      startY: 80,
+      totalWidth: 500,
+    });
+
+    expect(result.shifted).toBe(true);
+    const taskDelta = shapes[1].bounds.y - origTask2Y;
+    expect(taskDelta).toBeGreaterThan(0);
+    expect(shapes[2].bounds.y - origDocY).toBe(taskDelta);
+    expect(shapes[3].bounds.y - origNoteY).toBe(taskDelta);
+  });
 });

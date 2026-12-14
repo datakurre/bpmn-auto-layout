@@ -119,8 +119,15 @@ const MOTIF_CYCLE: MotifFn[] = [
 ];
 
 const FLOW_NODE_TAG_PATTERN =
-  /<bpmn:(startEvent|endEvent|task|exclusiveGateway|parallelGateway|inclusiveGateway|eventBasedGateway|complexGateway|intermediateCatchEvent|intermediateThrowEvent|boundaryEvent|subProcess|adHocSubProcess)[ >]/g;
-const SEQUENCE_FLOW_TAG_PATTERN = /<bpmn:sequenceFlow[ >]/g;
+  /<bpmn:(startEvent|endEvent|task|userTask|serviceTask|sendTask|receiveTask|manualTask|businessRuleTask|scriptTask|callActivity|exclusiveGateway|parallelGateway|inclusiveGateway|eventBasedGateway|complexGateway|intermediateCatchEvent|intermediateThrowEvent|boundaryEvent|subProcess|adHocSubProcess)[ >]/g;
+const EDGE_TAG_PATTERN =
+  /<bpmn:(sequenceFlow|messageFlow|association|dataInputAssociation|dataOutputAssociation)[ >]/g;
+
+export function countDiagramElements(xml: string): { nodeCount: number; edgeCount: number } {
+  const nodeCount = xml.match(FLOW_NODE_TAG_PATTERN)?.length ?? 0;
+  const edgeCount = xml.match(EDGE_TAG_PATTERN)?.length ?? 0;
+  return { nodeCount, edgeCount };
+}
 
 export interface ScaledProcessConfig {
   repeats: number;
@@ -157,7 +164,6 @@ export async function composeScaledProcess(
   builder.addEndEvent(endId, 'End').addSequenceFlow('scale_link_end', previousExit, endId);
 
   const xml = await builder.toXml();
-  const nodeCount = xml.match(FLOW_NODE_TAG_PATTERN)?.length ?? 0;
-  const edgeCount = xml.match(SEQUENCE_FLOW_TAG_PATTERN)?.length ?? 0;
+  const { nodeCount, edgeCount } = countDiagramElements(xml);
   return { xml, nodeCount, edgeCount };
 }

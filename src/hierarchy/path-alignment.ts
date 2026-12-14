@@ -129,6 +129,9 @@ function buildProcessForwardInfo(process: any): ProcessForwardInfo {
   for (const node of regularNodes) {
     forwardSuccessors.set(node.id, []);
   }
+  for (const be of boundaryEvents) {
+    forwardSuccessors.set(be.id, []);
+  }
 
   for (const flow of sequenceFlows) {
     if (feedbackEdges.has(flow.id)) {
