@@ -179,7 +179,7 @@ export class LayoutEngine {
         result.shapes.map((s) => [s.element.id, s.bounds])
       );
       const analysisMap = buildAnalysisMap(process.id, result);
-      const edges: PlacedEdge[] = routeScope(process, { boundsMap: shapeBoundsById, analysisMap });
+      let edges: PlacedEdge[] = routeScope(process, { boundsMap: shapeBoundsById, analysisMap });
 
       // layoutScope always positions a process as if it were the only one, so every
       // process after the first is translated down. minContentY/maxContentY include
@@ -199,6 +199,10 @@ export class LayoutEngine {
         totalWidth: result.width,
         edges,
       });
+      if (laneResult.shifted) {
+        ensureBoundariesAttached(result.shapes);
+        edges = routeScope(process, { boundsMap: shapeBoundsById, analysisMap });
+      }
 
       layoutAllLabels({
         shapes: result.shapes,

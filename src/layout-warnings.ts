@@ -67,8 +67,8 @@ function checkContainerEnclosure(
   warnings: LayoutWarning[]
 ): void {
   for (const c of containers) {
-    const flowElements = c.bpmnElement?.flowElements || [];
-    for (const child of flowElements) {
+    const children = c.bpmnElement?.flowElements || c.bpmnElement?.flowNodeRef || [];
+    for (const child of children) {
       const childShape = shapesMap.get(child.id);
       if (!childShape?.bounds) {
         continue;

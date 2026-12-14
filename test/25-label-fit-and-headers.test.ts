@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { layoutProcess } from '../src/index';
+import { BpmnBuilder, layoutProcess, layoutProcessWithDiagnostics } from '../src/index';
 import { layoutPathLabel, type PlacedEdge } from '../src/graph/label-layout';
 import type { Bounds } from '../src/types';
 import { scoreDiagram } from '../src/layout-metrics';
@@ -102,11 +102,146 @@ describe('Long labels in collaborations with lanes', () => {
   );
 
   it('lays out the grant review collaboration cleanly', async () => {
-    const resultXml = await layoutProcess(fixture);
+    const { xml: resultXml, warnings } = await layoutProcessWithDiagnostics(fixture);
+    expect(warnings.filter((w) => w.code === 'CONTAINER_OVERFLOW')).toEqual([]);
     const score = await scoreDiagram(resultXml);
     expect(score.isValid).toBe(true);
     expect(score.metrics.edgeCrossings).toBe(0);
+
+    const { shapes } = await readLaidOutShapes(resultXml);
+    const laneNodes: Record<string, string[]> = {
+      Lane_Applicant: [
+        'Start_CallOpens',
+        'Task_DraftProposal',
+        'Event_LettersDelivered',
+        'Task_SignAgreement',
+        'End_Awarded',
+      ],
+      Lane_Office: ['Task_CheckBudget', 'Task_SubmitApplication', 'Task_ReleaseFeedback'],
+      Lane_Committee: ['Task_RequestReviews', 'Task_CollectReviews', 'Task_RankApplications'],
+    };
+    for (const [laneId, nodeIds] of Object.entries(laneNodes)) {
+      const lane = shapes.get(laneId)!;
+      for (const nodeId of nodeIds) {
+        const b = shapes.get(nodeId)!;
+        expect(b.y).toBeGreaterThanOrEqual(lane.y + 20);
+        expect(b.y + b.height).toBeLessThanOrEqual(lane.y + lane.height - 20);
+      }
+    }
+
+    const officeLane = shapes.get('Lane_Office')!;
+    const officeTask = shapes.get('Task_CheckBudget')!;
+    const topGap = officeTask.y - officeLane.y;
+    const botGap = officeLane.y + officeLane.height - (officeTask.y + officeTask.height);
+    expect(Math.abs(topGap - botGap)).toBeLessThanOrEqual(1);
+
     expectSnapshotMatch(resultXml, '25-grant-review-collaboration');
+  });
+
+  it('pushes subsequent lanes (including subprocess children) down and centers expanded lanes', async () => {
+    const builder = new BpmnBuilder('Proc_TwoLanePool');
+    builder
+      .addParticipant('Pool_Lanes', 'Proc_TwoLanePool', 'Workflow')
+      .addStartEvent('Start_1', 'Start')
+      .addTask('Task_1', 'Review')
+      .addSubProcess('Sub_2', 'Execute', (sub) => {
+        sub
+          .addStartEvent('Sub_Start')
+          .addTask('Sub_Task', 'Handle')
+          .addEndEvent('Sub_End')
+          .addSequenceFlow('Sub_F1', 'Sub_Start', 'Sub_Task')
+          .addSequenceFlow('Sub_F2', 'Sub_Task', 'Sub_End');
+      })
+      .addEndEvent('End_1', 'Done')
+      .addSequenceFlow('F1', 'Start_1', 'Task_1')
+      .addSequenceFlow('F2', 'Task_1', 'Sub_2')
+      .addSequenceFlow('F3', 'Sub_2', 'End_1')
+      .addLane(
+        'Lane_HeaderTall',
+        ['Start_1', 'Task_1'],
+        'Research services office / grants coordination team and institutional review board'
+      )
+      .addLane('Lane_SubProcess', ['Sub_2', 'End_1'], 'Execution');
+
+    const { xml, warnings } = await layoutProcessWithDiagnostics(await builder.toXml());
+    expect(warnings.filter((w) => w.code === 'CONTAINER_OVERFLOW')).toEqual([]);
+    const score = await scoreDiagram(xml);
+    expect(score.isValid).toBe(true);
+
+    const { shapes } = await readLaidOutShapes(xml);
+    const lane1 = shapes.get('Lane_HeaderTall')!;
+    const task1 = shapes.get('Task_1')!;
+    const lane1TopGap = task1.y - lane1.y;
+    const lane1BotGap = lane1.y + lane1.height - (task1.y + task1.height);
+    expect(Math.abs(lane1TopGap - lane1BotGap)).toBeLessThanOrEqual(1);
+
+    const lane2 = shapes.get('Lane_SubProcess')!;
+    const sub2 = shapes.get('Sub_2')!;
+    const subTask = shapes.get('Sub_Task')!;
+    expect(sub2.y).toBeGreaterThanOrEqual(lane2.y + 20);
+    expect(sub2.y + sub2.height).toBeLessThanOrEqual(lane2.y + lane2.height - 20);
+    expect(subTask.y).toBeGreaterThanOrEqual(sub2.y);
+    expect(subTask.y + subTask.height).toBeLessThanOrEqual(sub2.y + sub2.height);
+  });
+
+  it('re-routes edges when a standalone process shifts a lane downward', async () => {
+    const builder = new BpmnBuilder('Proc_StandaloneShifted');
+    builder
+      .addStartEvent('S1')
+      .addTask('T1', 'Prepare')
+      .addTask('T2', 'Approve')
+      .addEndEvent('E1')
+      .addSequenceFlow('F1', 'S1', 'T1')
+      .addSequenceFlow('F2', 'T1', 'T2')
+      .addSequenceFlow('F3', 'T2', 'E1')
+      .addLane(
+        'Lane_First',
+        ['S1', 'T1'],
+        'Research services office / grants coordination team and institutional review board'
+      )
+      .addLane('Lane_Second', ['T2', 'E1'], 'Committee');
+
+    const xml = await layoutProcess(await builder.toXml());
+    const score = await scoreDiagram(xml);
+    expect(score.isValid).toBe(true);
+
+    const { shapes } = await readLaidOutShapes(xml);
+    const lane2 = shapes.get('Lane_Second')!;
+    const t2 = shapes.get('T2')!;
+    expect(t2.y).toBeGreaterThanOrEqual(lane2.y + 20);
+    expect(t2.y + t2.height).toBeLessThanOrEqual(lane2.y + lane2.height - 20);
+
+    const t2CenterY = t2.y + t2.height / 2;
+    const f3Match = xml.match(
+      /<bpmndi:BPMNEdge[^>]*bpmnElement="F3"[^>]*>[\s\S]*?<di:waypoint x="\d+" y="(\d+)"/
+    );
+    expect(Number(f3Match![1])).toBe(t2CenterY);
+  });
+
+  it('vertically centers a single-lane pool expanded by a tall pool header', async () => {
+    const builder = new BpmnBuilder('Proc_SingleTallPool');
+    builder
+      .addParticipant(
+        'Pool_Tall',
+        'Proc_SingleTallPool',
+        'External expert reviewer — invited by the funding committee, unobserved path with extra details'
+      )
+      .addStartEvent('S1')
+      .addTask('T1', 'Review')
+      .addEndEvent('E1')
+      .addSequenceFlow('SF1', 'S1', 'T1')
+      .addSequenceFlow('SF2', 'T1', 'E1')
+      .addLane('Lane_Only', ['S1', 'T1', 'E1'], 'Reviewer');
+
+    const { xml, warnings } = await layoutProcessWithDiagnostics(await builder.toXml());
+    expect(warnings.filter((w) => w.code === 'CONTAINER_OVERFLOW')).toEqual([]);
+    const { shapes } = await readLaidOutShapes(xml);
+    const lane = shapes.get('Lane_Only')!;
+    const taskShape = shapes.get('T1')!;
+    const topGap = taskShape.y - lane.y;
+    const botGap = lane.y + lane.height - (taskShape.y + taskShape.height);
+    expect(lane.height).toBeGreaterThan(120);
+    expect(Math.abs(topGap - botGap)).toBeLessThanOrEqual(1);
   });
 
   it('keeps every activity at the default 100x80 size by default', async () => {

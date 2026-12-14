@@ -11,9 +11,13 @@ import { LANE_MIN_HEIGHT } from '../di-constants';
 import { verticalSegmentHitsBox } from '../graph/obstacles';
 import { computeHeaderLabelLength } from '../graph/text-fit';
 
+const INNER_LANE_PADDING = 20;
+const OUTER_LANE_PADDING = 25;
+
 export interface LaneLayoutResult {
   lanes: Array<{ element: any; bounds: Bounds }>;
   totalHeight: number;
+  shifted?: boolean;
 }
 
 export interface LaneLayoutOptions {
@@ -23,6 +27,16 @@ export interface LaneLayoutOptions {
   /** Height the pool needs for its own header label; the last lane grows to reach it. */
   minTotalHeight?: number;
   edges?: Array<{ element: any; waypoints: Point[]; isFeedback?: boolean }>;
+}
+
+function assignDescendantLanes(el: any, laneId: string, nodeToLane: Map<string, string>): void {
+  if (!Array.isArray(el?.flowElements)) {
+    return;
+  }
+  for (const child of el.flowElements) {
+    nodeToLane.set(child.id, laneId);
+    assignDescendantLanes(child, laneId, nodeToLane);
+  }
 }
 
 function buildNodeToLaneMap(
@@ -36,6 +50,7 @@ function buildNodeToLaneMap(
     for (const ref of refs) {
       const refId = ref.id || ref;
       nodeToLane.set(refId, lane.id);
+      assignDescendantLanes(ref, lane.id, nodeToLane);
     }
   }
 
@@ -55,7 +70,9 @@ function buildNodeToLaneMap(
 /**
  * Computes lane bounds for `process` stacked top-to-bottom from `options.startY`,
  * accounting for enclosed shape extents, intra-lane/feedback waypoints, `LANE_MIN_HEIGHT`,
- * rotated lane header label lengths, and `options.minTotalHeight`.
+ * rotated lane header label lengths, and `options.minTotalHeight`. Pushes subsequent
+ * lanes down when a preceding lane grows past their top padding, and vertically centers
+ * content inside lanes expanded by minimum height.
  */
 export function layoutProcessLanes(
   process: any,
@@ -79,38 +96,62 @@ export function layoutProcessLanes(
   const laneMinHeights = rawLanes.map((lane: any) =>
     Math.max(LANE_MIN_HEIGHT, computeHeaderLabelLength(lane.name))
   );
-  const laneDividers = computeLaneDividers(extents, options.startY, laneMinHeights);
-  const lastIndex = laneDividers.length - 1;
-  laneDividers[lastIndex] = Math.max(
-    laneDividers[lastIndex],
-    options.startY + (options.minTotalHeight ?? 0)
-  );
-  const laneResults: Array<{ element: any; bounds: Bounds }> = [];
-  let prevY = options.startY;
+  const bands = computeLaneBands(extents, {
+    startY: options.startY,
+    minHeights: laneMinHeights,
+    minTotalHeight: options.minTotalHeight ?? 0,
+  });
 
+  let shifted = false;
+  const laneResults: Array<{ element: any; bounds: Bounds }> = [];
   for (let i = 0; i < rawLanes.length; i++) {
-    const dividerY = laneDividers[i];
+    const band = bands[i];
     laneResults.push({
       element: rawLanes[i],
       bounds: {
         x: options.startX,
-        y: prevY,
+        y: band.y,
         width: options.totalWidth,
-        height: dividerY - prevY,
+        height: band.height,
       },
     });
-    prevY = dividerY;
+    if (extents[i].hasContent) {
+      const pads = {
+        minTop: i === 0 ? OUTER_LANE_PADDING : INNER_LANE_PADDING,
+        minBot: i === rawLanes.length - 1 ? OUTER_LANE_PADDING : INNER_LANE_PADDING,
+      };
+      const deltaY = computeLaneFinalShift(band, extents[i], pads);
+      if (deltaY !== 0) {
+        shifted = true;
+        shiftLaneShapes(shapes, nodeToLane, { laneId: rawLanes[i].id, deltaY });
+      }
+    }
   }
 
+  const lastBand = bands[bands.length - 1];
   return {
     lanes: laneResults,
-    totalHeight: prevY - options.startY,
+    totalHeight: lastBand.y + lastBand.height - options.startY,
+    shifted,
   };
+}
+
+function shiftLaneShapes(
+  shapes: Array<{ element: any; bounds: Bounds }>,
+  nodeToLane: Map<string, string>,
+  shift: { laneId: string; deltaY: number }
+): void {
+  for (const s of shapes) {
+    if (nodeToLane.get(s.element.id) === shift.laneId) {
+      s.bounds.y += shift.deltaY;
+    }
+  }
 }
 
 interface LaneContentExtent {
   hasContent: boolean;
   minY: number;
+  intraMinY: number;
   maxY: number;
 }
 
@@ -120,7 +161,7 @@ function computeSingleLaneExtent(
   edges: Array<{ element: any; waypoints: Point[]; isFeedback?: boolean }> | undefined
 ): LaneContentExtent {
   if (laneElements.length === 0) {
-    return { hasContent: false, minY: Infinity, maxY: -Infinity };
+    return { hasContent: false, minY: Infinity, intraMinY: Infinity, maxY: -Infinity };
   }
 
   let minY = Infinity;
@@ -129,65 +170,128 @@ function computeSingleLaneExtent(
     minY = Math.min(minY, el.bounds.y);
     maxY = Math.max(maxY, el.bounds.y + el.bounds.height);
   }
+  let intraMinY = minY;
 
-  if (edges) {
-    for (const e of edges) {
-      const srcId = e.element.sourceRef?.id || e.element.sourceRef;
-      const tgtId = e.element.targetRef?.id || e.element.targetRef;
-      const isIntraLane = laneNodeIds.has(srcId) && laneNodeIds.has(tgtId);
-      const isFeedbackFromLane = Boolean(e.isFeedback) && laneNodeIds.has(srcId);
-      if (isIntraLane || isFeedbackFromLane) {
-        for (const wp of e.waypoints) {
-          minY = Math.min(minY, wp.y);
-          maxY = Math.max(maxY, wp.y);
-        }
+  for (const e of edges ?? []) {
+    const srcId = e.element.sourceRef?.id || e.element.sourceRef;
+    const tgtId = e.element.targetRef?.id || e.element.targetRef;
+    const isIntraLane = laneNodeIds.has(srcId) && laneNodeIds.has(tgtId);
+    const isFeedbackFromLane = Boolean(e.isFeedback) && laneNodeIds.has(srcId);
+    if (!isIntraLane && !isFeedbackFromLane) {
+      continue;
+    }
+    for (const wp of e.waypoints) {
+      minY = Math.min(minY, wp.y);
+      maxY = Math.max(maxY, wp.y);
+      if (isIntraLane) {
+        intraMinY = Math.min(intraMinY, wp.y);
       }
     }
   }
 
-  return { hasContent: true, minY, maxY };
+  return { hasContent: true, minY, intraMinY, maxY };
 }
 
-function computeLaneDividers(
-  extents: LaneContentExtent[],
-  startY: number,
-  minHeights: number[]
-): number[] {
+interface LaneBand {
+  y: number;
+  height: number;
+  shiftY: number;
+  expandedByMinHeight: boolean;
+}
+
+interface LaneBandsSpec {
+  startY: number;
+  minHeights: number[];
+  minTotalHeight: number;
+}
+
+interface SingleDividerSpec {
+  prevY: number;
+  minHeight: number;
+  minBotPad: number;
+  cumShift: number;
+  curr: LaneContentExtent;
+  next?: LaneContentExtent;
+}
+
+function computeSingleDividerY(spec: SingleDividerSpec): number {
+  let minBottom = spec.prevY + spec.minHeight;
+  if (spec.curr.hasContent) {
+    minBottom = Math.max(minBottom, spec.curr.maxY + spec.cumShift + spec.minBotPad);
+  }
+
+  if (!spec.next || !spec.curr.hasContent || !spec.next.hasContent) {
+    return minBottom;
+  }
+
+  const shiftedCurrMax = spec.curr.maxY + spec.cumShift;
+  const shiftedNextMin = spec.next.minY + spec.cumShift;
+  const idealMid = Math.round((shiftedCurrMax + shiftedNextMin) / 2);
+  let dividerY = Math.max(minBottom, idealMid);
+  const maxDivider = shiftedNextMin - INNER_LANE_PADDING;
+  if (maxDivider >= minBottom) {
+    dividerY = Math.min(dividerY, maxDivider);
+  }
+  return dividerY;
+}
+
+function computeLaneBands(extents: LaneContentExtent[], spec: LaneBandsSpec): LaneBand[] {
   const n = extents.length;
-  const dividers: number[] = [];
-  let prevY = startY;
+  const bands: LaneBand[] = [];
+  let prevY = spec.startY;
+  let cumShift = 0;
 
-  for (let i = 0; i < n - 1; i++) {
+  for (let i = 0; i < n; i++) {
     const curr = extents[i];
-    const next = extents[i + 1];
+    const isLast = i === n - 1;
+    const minTopPad = i === 0 ? OUTER_LANE_PADDING : INNER_LANE_PADDING;
+    const minBotPad = isLast ? OUTER_LANE_PADDING : INNER_LANE_PADDING;
 
-    let minBottom = prevY + minHeights[i];
-    if (curr.hasContent) {
-      minBottom = Math.max(minBottom, curr.maxY + 20);
+    if (curr.hasContent && curr.intraMinY + cumShift < prevY + minTopPad) {
+      cumShift = prevY + minTopPad - curr.intraMinY;
     }
 
-    let dividerY = minBottom;
-    if (curr.hasContent && next.hasContent) {
-      const idealMid = Math.round((curr.maxY + next.minY) / 2);
-      dividerY = Math.max(minBottom, idealMid);
-      const maxDivider = next.minY - 20;
-      if (maxDivider >= minBottom) {
-        dividerY = Math.min(dividerY, maxDivider);
-      }
-    }
+    const rawBottom = computeSingleDividerY({
+      prevY,
+      minHeight: spec.minHeights[i],
+      minBotPad,
+      cumShift,
+      curr,
+      next: isLast ? undefined : extents[i + 1],
+    });
+    const bottomY = isLast ? Math.max(rawBottom, spec.startY + spec.minTotalHeight) : rawBottom;
+    const requiredBottom = isLast
+      ? Math.max(prevY + spec.minHeights[i], spec.startY + spec.minTotalHeight)
+      : prevY + spec.minHeights[i];
+    const expandedByMinHeight =
+      curr.hasContent && requiredBottom > curr.maxY + cumShift + minBotPad;
 
-    dividers.push(dividerY);
-    prevY = dividerY;
+    bands.push({
+      y: prevY,
+      height: bottomY - prevY,
+      shiftY: cumShift,
+      expandedByMinHeight,
+    });
+    prevY = bottomY;
   }
 
-  const last = extents[n - 1];
-  let lastBottom = prevY + minHeights[n - 1];
-  if (last?.hasContent) {
-    lastBottom = Math.max(lastBottom, last.maxY + 25);
-  }
-  dividers.push(lastBottom);
+  return bands;
+}
 
-  return dividers;
+function computeLaneFinalShift(
+  band: LaneBand,
+  extent: LaneContentExtent,
+  pads: { minTop: number; minBot: number }
+): number {
+  if (!band.expandedByMinHeight) {
+    return band.shiftY;
+  }
+  const contentHeight = extent.maxY - extent.intraMinY;
+  const idealMinY = band.y + Math.round((band.height - contentHeight) / 2);
+  const minAllowed = band.y + pads.minTop;
+  const maxAllowed = band.y + band.height - pads.minBot - contentHeight;
+  const targetMinY = Math.max(minAllowed, Math.min(maxAllowed, idealMinY));
+  return targetMinY - extent.intraMinY;
 }
 
 export interface MessageFlowRouteOptions {

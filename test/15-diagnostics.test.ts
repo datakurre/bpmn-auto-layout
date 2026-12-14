@@ -119,6 +119,35 @@ describe('Issue #83: Layout Diagnostics & Warnings', () => {
     expect(overflow?.message).toContain('Child_Task_1');
   });
 
+  it('collects lane container overflow diagnostics for flowNodeRef children', () => {
+    const warnings: LayoutWarning[] = [];
+    const mockPlane = {
+      planeElement: [
+        {
+          $type: 'bpmndi:BPMNShape',
+          bpmnElement: {
+            id: 'Lane_1',
+            $type: 'bpmn:Lane',
+            flowNodeRef: [{ id: 'Task_InLane' }],
+          },
+          bounds: { x: 130, y: 355, width: 500, height: 120 },
+        },
+        {
+          $type: 'bpmndi:BPMNShape',
+          bpmnElement: { id: 'Task_InLane', $type: 'bpmn:Task' },
+          // Overlaps the lane top border: y = 345 < 355
+          bounds: { x: 200, y: 345, width: 100, height: 80 },
+        },
+      ],
+    };
+
+    collectPlaneDiagnostics(mockPlane, warnings);
+    const overflow = warnings.find((w) => w.code === 'CONTAINER_OVERFLOW');
+    expect(overflow).toBeDefined();
+    expect(overflow?.elementId).toBe('Lane_1');
+    expect(overflow?.message).toContain('Task_InLane');
+  });
+
   it('collects non-orthogonal sequence flow and obstacle crossing diagnostics', () => {
     const warnings: LayoutWarning[] = [];
     const mockPlane = {
