@@ -1,6 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
-import { writeFileSync, unlinkSync, existsSync } from 'node:fs';
-import { runCli, HELP_TEXT, type CliIo } from '../src/cli';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { runCli, isCliEntrypoint, HELP_TEXT, VERSION, type CliIo } from '../src/cli';
 
 const sampleBpmn = `<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
@@ -138,8 +142,9 @@ describe('cli', () => {
     const stdoutSpy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     const stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
 
-    const tempIn = 'temp-test-input.bpmn';
-    const tempOut = 'temp-test-output.bpmn';
+    const tempDir = mkdtempSync(join(tmpdir(), 'bpmn-cli-default-io-'));
+    const tempIn = join(tempDir, 'input.bpmn');
+    const tempOut = join(tempDir, 'output.bpmn');
 
     try {
       // Test default stdout
@@ -154,18 +159,13 @@ describe('cli', () => {
       expect(existsSync(tempOut)).toBe(true);
 
       // Test default stderr
-      const codeError = await runCli(['nonexistent-test-file-12345.bpmn']);
+      const codeError = await runCli([join(tempDir, 'nonexistent-file.bpmn')]);
       expect(codeError).toBe(1);
       expect(stderrSpy).toHaveBeenCalled();
     } finally {
       stdoutSpy.mockRestore();
       stderrSpy.mockRestore();
-      if (existsSync(tempIn)) {
-        unlinkSync(tempIn);
-      }
-      if (existsSync(tempOut)) {
-        unlinkSync(tempOut);
-      }
+      rmSync(tempDir, { recursive: true, force: true });
     }
   });
 
@@ -287,5 +287,57 @@ describe('cli', () => {
     const perLabelStretched = await taskBounds(['--fit-activity-labels', '--no-normalize-sizes']);
     expect(perLabelStretched.Task_Short).toEqual({ width: 100, height: 80 });
     expect(perLabelStretched.Task_Long.width).toBeGreaterThan(100);
+  });
+
+  describe('isCliEntrypoint', () => {
+    it('matches direct paths and symlinks, and rejects non-matching, missing, or undefined paths', () => {
+      const tempDir = mkdtempSync(join(tmpdir(), 'bpmn-cli-entrypoint-'));
+      try {
+        const entryFile = join(tempDir, 'cli.js');
+        const otherFile = join(tempDir, 'other.js');
+        const symlinkPath = join(tempDir, 'bpmn-auto-layout');
+        writeFileSync(entryFile, '', 'utf-8');
+        writeFileSync(otherFile, '', 'utf-8');
+        symlinkSync(entryFile, symlinkPath);
+
+        const moduleUrl = pathToFileURL(entryFile).href;
+
+        expect(isCliEntrypoint(entryFile, moduleUrl)).toBe(true);
+        expect(isCliEntrypoint(symlinkPath, moduleUrl)).toBe(true);
+        expect(isCliEntrypoint(otherFile, moduleUrl)).toBe(false);
+        expect(isCliEntrypoint(join(tempDir, 'missing.js'), moduleUrl)).toBe(false);
+        expect(isCliEntrypoint(undefined, moduleUrl)).toBe(false);
+        expect(isCliEntrypoint(entryFile, 'not-a-valid-file-url')).toBe(false);
+      } finally {
+        rmSync(tempDir, { recursive: true, force: true });
+      }
+    });
+  });
+
+  it('executes built CLI when invoked through a symlinked bin name', () => {
+    const cliDistPath = resolve('dist/cli.js');
+    if (!existsSync(cliDistPath)) {
+      execFileSync(process.execPath, [resolve('esbuild.config.mjs')]);
+    }
+
+    const tempDir = mkdtempSync(join(tmpdir(), 'bpmn-cli-symlink-'));
+    try {
+      const symlinkPath = join(tempDir, 'bpmn-auto-layout');
+      const inputPath = join(tempDir, 'input.bpmn');
+      symlinkSync(cliDistPath, symlinkPath);
+      writeFileSync(inputPath, sampleBpmn, 'utf-8');
+
+      const versionOutput = execFileSync(process.execPath, [symlinkPath, '--version'], {
+        encoding: 'utf-8',
+      });
+      expect(versionOutput).toBe(`${VERSION}\n`);
+
+      const layoutOutput = execFileSync(process.execPath, [symlinkPath, inputPath], {
+        encoding: 'utf-8',
+      });
+      expect(layoutOutput).toContain('bpmndi:BPMNDiagram');
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });

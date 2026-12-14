@@ -93,22 +93,38 @@ jobs:
       - name: Smoke-test packed tarball as an external consumer
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
           TARBALL_ABS="$(pwd)/release-assets/${TARBALL}"
           SMOKE_DIR=$(mktemp -d)
           trap 'rm -rf "${SMOKE_DIR}"' EXIT
 
+          cat > "${SMOKE_DIR}/input.bpmn" <<'EOF'
+          <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="D1"><bpmn:process id="P1"><bpmn:startEvent id="S1"/></bpmn:process></bpmn:definitions>
+          EOF
+
           cat > "${SMOKE_DIR}/smoke.mjs" <<'EOF'
-          import { layoutProcess } from 'bpmn-auto-layout';
+          import { layoutProcess, BpmnViewer } from 'bpmn-auto-layout';
+          if (typeof BpmnViewer !== 'function' || typeof BpmnViewer.prototype?.importXML !== 'function') {
+            throw new Error('ESM BpmnViewer export invalid');
+          }
           const xml = await layoutProcess('<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="D1"><bpmn:process id="P1"><bpmn:startEvent id="S1"/></bpmn:process></bpmn:definitions>');
           if (!xml.includes('bpmndi:BPMNShape')) throw new Error('ESM smoke test failed');
           EOF
 
           cat > "${SMOKE_DIR}/smoke.cjs" <<'EOF'
-          const { layoutProcess } = require('bpmn-auto-layout');
+          const { layoutProcess, BpmnViewer } = require('bpmn-auto-layout');
+          if (typeof BpmnViewer !== 'function' || typeof BpmnViewer.prototype?.importXML !== 'function') {
+            console.error('CJS BpmnViewer export invalid');
+            process.exit(1);
+          }
           layoutProcess('<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="D1"><bpmn:process id="P1"><bpmn:startEvent id="S1"/></bpmn:process></bpmn:definitions>')
             .then((xml) => {
               if (!xml.includes('bpmndi:BPMNShape')) throw new Error('CJS smoke test failed');
+            })
+            .catch((e) => {
+              console.error(e);
+              process.exit(1);
             });
           EOF
 
@@ -120,7 +136,9 @@ jobs:
             node smoke.mjs
             node smoke.cjs
             test -f node_modules/bpmn-auto-layout/dist/index.d.ts
-            npx --no-install bpmn-auto-layout --version
+            test "$(npx --no-install bpmn-auto-layout --version)" = "${VERSION}"
+            CLI_OUT="$(npx --no-install bpmn-auto-layout input.bpmn)"
+            printf "%s" "${CLI_OUT}" | grep -q "bpmndi:BPMNDiagram"
           ' sh "${SMOKE_DIR}" "${TARBALL_ABS}"
 
       - name: Publish GitHub Release

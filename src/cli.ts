@@ -3,7 +3,8 @@
  * `--fit-activity-labels`, `--no-normalize-sizes`, `-v`, `-h`) and delegates
  * layout to `layoutProcess`.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { layoutProcess } from './index';
 
 export interface CliIo {
@@ -138,12 +139,24 @@ export async function runCli(args: string[], io: CliIo = defaultIo): Promise<num
   }
 }
 
-/* v8 ignore start */
-const isMain =
-  process.argv[1] && (process.argv[1].endsWith('cli.js') || process.argv[1].endsWith('cli.ts'));
+/**
+ * Returns `true` when `argv1` resolves (following symlinks such as `node_modules/.bin/*`)
+ * to the same file as `moduleUrl`. Safely returns `false` for missing or invalid paths.
+ */
+export function isCliEntrypoint(argv1: string | undefined, moduleUrl: string): boolean {
+  if (!argv1) {
+    return false;
+  }
+  try {
+    return realpathSync(argv1) === realpathSync(fileURLToPath(moduleUrl));
+  } catch {
+    return false;
+  }
+}
 
-if (isMain) {
-  runCli(process.argv.slice(2)).then((code) => {
+/* v8 ignore start */
+if (isCliEntrypoint(process.argv[1], import.meta.url)) {
+  void runCli(process.argv.slice(2)).then((code) => {
     process.exitCode = code;
   });
 }

@@ -1,5 +1,27 @@
 import { build, context } from 'esbuild';
 
+/**
+ * `bpmn-js`'s main entry (`lib/index.js`) uses extensionless bundler-only ESM
+ * imports that Node.js cannot load directly (`ERR_MODULE_NOT_FOUND`). Rewrite
+ * bare `bpmn-js` imports to its Node-loadable UMD dist bundle and mark it
+ * external + side-effect-free so `dist/index.{js,cjs}` don't bundle a
+ * duplicate copy of `bpmn-js`/`diagram-js` and `dist/cli.js` tree-shakes it.
+ *
+ * @type {import('esbuild').Plugin}
+ */
+const externalizeBpmnJsPlugin = {
+  name: 'externalize-bpmn-js',
+  setup(buildApi) {
+    buildApi.onResolve({ filter: /^bpmn-js$/ }, () => ({
+      path: 'bpmn-js/dist/bpmn-viewer.production.min.js',
+      external: true,
+      sideEffects: false,
+    }));
+  },
+};
+
+const sharedExternal = ['bpmn-moddle', 'bpmn-moddle/*', 'bpmn-js/*'];
+
 /** @type {import('esbuild').BuildOptions} */
 const esmConfig = {
   entryPoints: ['src/index.ts'],
@@ -9,7 +31,8 @@ const esmConfig = {
   format: 'esm',
   outfile: 'dist/index.js',
   sourcemap: true,
-  external: ['bpmn-moddle', 'bpmn-moddle/*'],
+  external: sharedExternal,
+  plugins: [externalizeBpmnJsPlugin],
 };
 
 /** @type {import('esbuild').BuildOptions} */
@@ -21,7 +44,8 @@ const cjsConfig = {
   format: 'cjs',
   outfile: 'dist/index.cjs',
   sourcemap: true,
-  external: ['bpmn-moddle', 'bpmn-moddle/*'],
+  external: sharedExternal,
+  plugins: [externalizeBpmnJsPlugin],
 };
 
 /** @type {import('esbuild').BuildOptions} */
@@ -36,7 +60,8 @@ const cliConfig = {
   banner: {
     js: '#!/usr/bin/env node\n',
   },
-  external: ['bpmn-moddle', 'bpmn-moddle/*'],
+  external: sharedExternal,
+  plugins: [externalizeBpmnJsPlugin],
 };
 
 const configs = [esmConfig, cjsConfig, cliConfig];
