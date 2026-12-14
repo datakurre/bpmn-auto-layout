@@ -1,3 +1,15 @@
+/**
+ * Two-phase hierarchical scope layout and routing for processes and nested subprocesses.
+ *
+ * - Placement (`layoutScope`): Recursively lays out child subprocesses bottom-up (with
+ *   `scopeCache` memoization and automatic `widthBudget` re-layout when aspect ratio > 6),
+ *   runs the layered Sugiyama node pipeline (`layoutRegularFlowNodes`), docks boundary
+ *   events, places connected artifacts, and row-packs disconnected items. Returns
+ *   placed shapes plus a flattened `childAnalysis` map covering all nested scopes.
+ * - Final Routing (`routeScope`): Walks the scope tree top-down over final post-alignment
+ *   absolute bounds, narrowing obstacles per scope so sibling scopes never interfere,
+ *   and routes sequence flows and associations once.
+ */
 import { DirectedGraph, isAttachEdge } from '../graph/graph';
 import { findFeedbackEdges } from '../graph/cycle-removal';
 import { assignLayers } from '../graph/layer-assignment';
@@ -125,6 +137,11 @@ function resolveScopeCacheOptions(
   };
 }
 
+/**
+ * Places all shapes within `scopeElement` (and recursively its child subprocesses)
+ * without emitting final edges, returning container dimensions, placed shapes,
+ * and flattened `childAnalysis` metadata for downstream `routeScope`.
+ */
 export function layoutScope(
   scopeElement: any,
   options?: AutoLayoutOptions,
@@ -364,6 +381,11 @@ function classifyMergeIncomingFlow(
   return 'forward';
 }
 
+/**
+ * Selects target ports (`top` / `bottom` / `left` / `right`) for flows converging on a
+ * merge gateway: feedback/return flows use reversed docks, while forward flows spread
+ * across `top`, `bottom`, and `left` based on relative source Y and corridor clearance.
+ */
 export function assignMergeIncomingPorts(
   flows: IncomingFlowCandidate[],
   gwBounds: Bounds,
@@ -709,6 +731,11 @@ function routeOtherFlows(
   return edges;
 }
 
+/**
+ * Routes all sequence flows in a single scope in three phases: gateway outgoing flows,
+ * gateway incoming flows (sharing `usedPortsMap` to avoid port collisions), and remaining
+ * flows (boundary exits, return-path intermediates, or general orthogonal edges).
+ */
 export function routeScopeEdges(
   sequenceFlows: any[],
   ctx: ScopeRouteContext
@@ -952,6 +979,14 @@ function alignScopeEndEvents(graph: DirectedGraph, ranks: Map<string, number>): 
   }
 }
 
+/**
+ * Runs the ordered Sugiyama placement pipeline for a scope's flow nodes:
+ * 1. `buildScopeGraph` -> `findFeedbackEdges` -> `assignLayers`
+ * 2. `alignReturnPathLayers` -> `alignTerminalBoundaryRanks` -> `clearMergeCorridorObstacles`
+ * 3. Optional `alignScopeEndEvents`
+ * 4. `insertDummyNodes` -> `assignCoordinatesWithCustomDimensions` -> `placeBoundaries`
+ * 5. `offsetAndCollectChildren` for nested subprocesses
+ */
 function layoutRegularFlowNodes(ctx: RegularFlowContext): ScopeAnalysis {
   const {
     scopeElement,
@@ -1048,6 +1083,12 @@ interface ResolvedScopeCacheOptions {
   callCounter?: { count: number };
 }
 
+/**
+ * Bottom-up recursive layout for child `SubProcess` / `AdHocSubProcess` scopes.
+ * Results are memoized by `(id, widthBudget)` in `cacheOptions.scopeCache`; any child
+ * exceeding `SUBPROCESS_MAX_ASPECT_RATIO` (6) is re-laid out with a computed
+ * `widthBudget` targeting `SUBPROCESS_TARGET_ASPECT_RATIO` (2).
+ */
 function layoutChildSubProcesses(
   subProcesses: any[],
   options: AutoLayoutOptions | undefined,
@@ -1097,6 +1138,11 @@ function isCompensationHandler(el: any): boolean {
   return el.isForCompensation === true;
 }
 
+/**
+ * Partitions a scope's `flowElements` and `artifacts` into layout roles:
+ * boundary events, sequence flows, event subprocesses, compensation handlers,
+ * regular flow nodes (excluding non-visual `bpmn:DataObject`), artifacts, and associations.
+ */
 export function partitionScopeElements(scopeElement: any): ScopeElementsPartition {
   const flowElements = scopeElement.flowElements || [];
   const boundaryEvents = flowElements.filter((el: any) => el.$type === 'bpmn:BoundaryEvent');
@@ -1168,10 +1214,9 @@ export interface ScopeRoutingContext {
  * Routes `scopeElement`'s own sequence flows and associations exactly once,
  * over final (post-alignment) absolute bounds, then recurses into every
  * subprocess nested directly inside it -- so every scope in the tree, at any
- * nesting depth, is routed exactly once, after every placement and alignment
- * pass has finished moving nodes. This replaces the early routing layoutScope
- * used to do for itself and every descendant subprocess: layoutScope now only
- * places nodes and records each scope's ScopeAnalysis.
+ * nesting depth, is routed once after all placement and alignment passes have
+ * finished moving nodes. `layoutScope` only places nodes and records each
+ * scope's `ScopeAnalysis`.
  */
 export function routeScope(
   scopeElement: any,
@@ -1187,12 +1232,11 @@ export function routeScope(
     compensationHandlers,
   } = partitionScopeElements(scopeElement);
 
-  // Sequence flows only ever treat this scope's own regular nodes and
-  // boundary events as routing obstacles -- matching layoutScope's old
-  // internal routing, which ran before disconnected elements (event
-  // subprocesses, compensation handlers) or artifacts existed. Including
-  // those here would force a loop or gateway route into a detour around
-  // something it never had to avoid before.
+  // Sequence flows only treat this scope's own regular nodes and boundary
+  // events as routing obstacles, matching the node set visible during flow
+  // placement. Including disconnected elements (event subprocesses,
+  // compensation handlers) or artifacts here would force loops or gateway
+  // routes into unnecessary detours around them.
   const flowBoundsMap = new Map<string, Bounds>();
   for (const n of [...regularNodes, ...boundaryEvents]) {
     const b = ctx.boundsMap.get(n.id);

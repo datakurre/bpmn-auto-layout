@@ -1,3 +1,11 @@
+/**
+ * External label wrapping, collision checking, and placement for events, gateways,
+ * data artifacts, sequence flows, and message flows.
+ *
+ * Checks candidate label boxes against shapes, container borders and rotated 30px
+ * left header bands, edge segments, and already-placed labels. Note: `layoutAllLabels`
+ * mutates `element.name` in place to persist the chosen `\n` line breaks.
+ */
 import {
   ARTIFACT_LABEL_MARGIN,
   BOUNDARY_EVENT_DIAGONAL_MARGIN,
@@ -580,6 +588,11 @@ function findBestBoundaryPlacement(pctx: PlacementContext): PlacementAttempt {
   };
 }
 
+/**
+ * Places external label bounds for a single event, gateway, or data artifact,
+ * trying wrap candidates across orthogonal sides (or diagonal corners for boundary
+ * events / blocked orthogonal sides) and updating `shape.element.name` in place.
+ */
 export function layoutElementLabel(
   shape: PlacedShape,
   placedLabels: Bounds[],
@@ -718,6 +731,11 @@ function findGapPathLabelPlacement(
   return undefined;
 }
 
+/**
+ * Places a label along the longest segment of a sequence flow or message flow,
+ * snapping vertical message-flow labels into the inter-pool gap when clear and
+ * updating `edge.element.name` in place.
+ */
 export function layoutPathLabel(
   edge: PlacedEdge,
   placedLabels: Bounds[],
@@ -787,6 +805,11 @@ export function layoutPathLabel(
   placedLabels.push(fallbackBounds);
 }
 
+/**
+ * Lays out external labels for all events, gateways, data artifacts, sequence flows,
+ * and message flows in deterministic order, accumulating placed label boxes to prevent
+ * label-label overlaps.
+ */
 export function layoutAllLabels(ctx: LabelLayoutContext): void {
   const placedLabels: Bounds[] = [];
 

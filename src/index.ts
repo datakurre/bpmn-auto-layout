@@ -1,3 +1,11 @@
+/**
+ * Public library entry point for bpmn-auto-layout.
+ *
+ * Exports the primary layout functions (`layoutProcess`, `layoutProcessWithDiagnostics`),
+ * the underlying `LayoutEngine`, the fluent `BpmnBuilder`, layout quality scoring
+ * (`scoreDiagram` and geometry predicates), re-exported `bpmn-moddle`/`bpmn-js` classes,
+ * and shared TypeScript types.
+ */
 import { LayoutEngine } from './layout-engine';
 import type { AutoLayoutOptions, LayoutWarning } from './types';
 

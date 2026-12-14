@@ -1,3 +1,7 @@
+/**
+ * Deterministic directed graph model used during Sugiyama layering and coordinate
+ * assignment. Tracks `sequence`, boundary `attach`, and virtual `dummy` edges.
+ */
 export type EdgeKind = 'sequence' | 'attach' | 'dummy';
 
 export interface GraphNode {
@@ -19,6 +23,10 @@ export function isAttachEdge(edge: { kind: EdgeKind }): boolean {
   return edge.kind === 'attach';
 }
 
+/**
+ * Directed graph whose node and edge accessors return deterministically sorted lists
+ * ordered by insertion `order` (default 0) and then lexicographically by `id`.
+ */
 export class DirectedGraph {
   private nodes: Map<string, GraphNode> = new Map();
   private edges: Map<string, GraphEdge> = new Map();

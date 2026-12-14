@@ -1,3 +1,15 @@
+/**
+ * Boundary event graph coupling, host-perimeter docking, and exit edge routing.
+ *
+ * - `addBoundaryEventEdges`: Registers boundary events in `DirectedGraph` with synthetic
+ *   `#attach:` edges from host to boundary event.
+ * - `placeBoundaries`: Docks boundary events along the bottom perimeter of their host,
+ *   sorted by target Y descending to minimize downstream edge crossings.
+ * - `ensureBoundariesAttached`: Re-snaps boundary events to their host bottom perimeter
+ *   after alignment passes move shapes.
+ * - `routeBoundaryExit`: Routes boundary exception flows downward, via L-bends, obstacle
+ *   detours, or below-diagram backward loop channels.
+ */
 import type { Bounds, Point } from '../types';
 import type { DirectedGraph } from '../graph/graph';
 import { getRefId } from './subprocess-layout';

@@ -1,3 +1,8 @@
+/**
+ * Post-layout geometric diagnostics run over the final BPMNPlane to surface residual
+ * shape overlaps, container overflows, non-orthogonal edges, obstacle crossings, and
+ * detached boundary events.
+ */
 import { boxesOverlap, segmentCrossesBox } from './layout-metrics';
 import { isSubProcessType } from './di-constants';
 
@@ -189,6 +194,11 @@ function checkBoundaryEventAttachment(
   }
 }
 
+/**
+ * Inspects `plane.planeElement` after layout and appends structured warnings for:
+ * shape-shape overlaps, container enclosure overflows, non-orthogonal sequence-flow
+ * segments, edge-shape crossings, and detached boundary events.
+ */
 export function collectPlaneDiagnostics(plane: any, warnings: LayoutWarning[]): void {
   const elements = plane?.planeElement || [];
   const flowShapes: any[] = [];

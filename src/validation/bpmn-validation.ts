@@ -1,3 +1,8 @@
+/**
+ * Structural BPMN 2.0 sequence-flow validation run before layout.
+ * Checks that every sequence flow's sourceRef/targetRef resolves and resides in the
+ * same process/subprocess container as the flow itself.
+ */
 import type { AutoLayoutOptions } from '../types';
 import { addWarning, type LayoutWarning } from '../layout-warnings';
 
@@ -98,6 +103,11 @@ function validateSingleFlow(
   return checkFlowEndpoints(entry, containerOf) || checkFlowBoundaries(entry, containerOf);
 }
 
+/**
+ * Validates sequence-flow endpoint resolution and container boundaries across all processes.
+ * Throws on the first violation unless `options?.lenientFlowValidation` is true, in which
+ * case warnings are collected and returned (and optionally appended to `warningsOut`).
+ */
 export function validateFlowContainers(
   definitions: any,
   options?: AutoLayoutOptions,

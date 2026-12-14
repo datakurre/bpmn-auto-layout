@@ -1,3 +1,11 @@
+/**
+ * Swimlane (pool/lane) vertical divider sizing and inter-pool message-flow routing.
+ *
+ * `layoutProcessLanes` computes horizontal lane bands from node Y extents, intra-lane and
+ * feedback edge waypoints, and rotated header label lengths (`computeHeaderLabelLength`).
+ * `routeMessageFlow` routes orthogonal inter-pool edges, preferring straight vertical runs
+ * inside horizontal overlaps or stepping around obstructing shapes via the inter-pool gap.
+ */
 import type { Bounds, Point } from '../types';
 import { LANE_MIN_HEIGHT } from '../di-constants';
 import { verticalSegmentHitsBox } from '../graph/obstacles';
@@ -44,6 +52,11 @@ function buildNodeToLaneMap(
   return nodeToLane;
 }
 
+/**
+ * Computes lane bounds for `process` stacked top-to-bottom from `options.startY`,
+ * accounting for enclosed shape extents, intra-lane/feedback waypoints, `LANE_MIN_HEIGHT`,
+ * rotated lane header label lengths, and `options.minTotalHeight`.
+ */
 export function layoutProcessLanes(
   process: any,
   shapes: Array<{ element: any; bounds: Bounds }>,
@@ -247,6 +260,12 @@ function findSharedStraightX(
   return Math.min(hi, Math.max(lo, sourceCenter));
 }
 
+/**
+ * Routes an orthogonal `bpmn:MessageFlow` between `sourceBounds` and `targetBounds`.
+ * Prefers an unobstructed straight vertical segment within any shared horizontal overlap
+ * (unless both ports are explicitly fixed), falling back to an inter-pool channel detour
+ * and side exit when the vertical corridor is blocked.
+ */
 export function routeMessageFlow(
   sourceBounds: Bounds,
   targetBounds: Bounds,

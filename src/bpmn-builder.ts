@@ -1,3 +1,8 @@
+/**
+ * Fluent programmatic builder for DI-free BPMN 2.0 XML, primarily used by tests
+ * and fixture generators. Tracks an active scope (`this.process`) that temporarily
+ * switches into child subprocesses during `configure` callbacks.
+ */
 import { BpmnModdle, type BPMNModdle } from 'bpmn-moddle';
 
 export interface FlowConfig {
@@ -15,6 +20,10 @@ export interface BoundaryEventConfig {
   cancelActivity?: boolean;
 }
 
+/**
+ * Fluent builder for constructing BPMN 2.0 `Definitions`, `Process`, `SubProcess`,
+ * `Lane`, and `Collaboration` models without DI metadata.
+ */
 export class BpmnBuilder {
   private moddle: BPMNModdle;
   private definitions: any;

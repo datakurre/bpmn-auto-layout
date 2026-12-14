@@ -1,5 +1,13 @@
+/**
+ * Deterministic cycle-breaking pass for BPMN control-flow graphs.
+ * Identifies back-edges via DFS so downstream layer assignment operates on a DAG.
+ */
 import type { DirectedGraph } from './graph';
 
+/**
+ * Performs a deterministic DFS (starting from in-degree-0 nodes, sorting outgoing edges
+ * by target ID) and returns the set of back-edge IDs to reverse/ignore during layering.
+ */
 export function findFeedbackEdges(graph: DirectedGraph): Set<string> {
   const feedbackEdges = new Set<string>();
   const state = new Map<string, number>(); // 0: UNVISITED, 1: VISITING, 2: VISITED

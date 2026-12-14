@@ -1,3 +1,8 @@
+/**
+ * Quantitative layout quality scorer evaluating generated BPMN DI XML for hard
+ * geometric violations, routing aesthetics (bends, length, crossings), and
+ * overall/container compactness.
+ */
 import { BpmnModdle } from 'bpmn-moddle';
 import { isSubProcessType } from './di-constants';
 import type {
@@ -181,6 +186,11 @@ function evaluateCompactness(shapes: ExtractedShape[], edges: ExtractedEdge[]): 
   };
 }
 
+/**
+ * Parses layouted BPMN 2.0 XML and computes hard violations (shape overlaps,
+ * edge-shape crossings, non-orthogonal segments), aesthetic metrics (bends,
+ * edge length, edge-edge crossings), and bounding-box compactness metrics.
+ */
 export async function scoreDiagram(xml: string): Promise<DiagramQualityScore> {
   const moddle = new BpmnModdle();
   const { rootElement } = await moddle.fromXML(xml);

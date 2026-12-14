@@ -1,3 +1,11 @@
+/**
+ * General orthogonal edge router for non-gateway sequence flows and fallback feedback loops.
+ *
+ * Evaluates five routing cases in order: (1) vertically collinear edges, (2) forward
+ * horizontal edges (straight, obstacle-checked collinear detour, or obstacle-avoiding
+ * S-bend), (3) upward feedback channels, (4) multi-row wrapped forward edges, and
+ * (5) downward feedback channels.
+ */
 import type { Bounds, Point } from '../types';
 import {
   axisIntervalsOverlap,
@@ -21,7 +29,7 @@ function hasObstacleBelow(pt: Point, endY: number, ctx: ObstacleCheckContext): b
   // A proper y-interval overlap test, not `b.y >= pt.y`: a one-sided
   // comparison misses an obstacle whose top edge sits above `pt` but whose
   // body still overlaps the [pt.y, endY) drop/climb span -- which happens
-  // whenever `pt`'s own node already overlaps that obstacle (a regression this fixes).
+  // whenever `pt`'s own node already overlaps that obstacle.
   return ctx.obstacles.some(
     (b) =>
       b !== ctx.ignore && pt.x > b.x && pt.x < b.x + b.width && b.y < endY && b.y + b.height > pt.y
@@ -200,7 +208,7 @@ function getClearSourceStepX(src: Bounds, channelY: number, obstacles: Bounds[])
  * upward/downward decision in hasBlockedDownwardFeedbackExit relies on --
  * this only steps past shapes that actually occupy the current column, so
  * the drawn route uses a free gap next to the source instead of running
- * horizontally through the rest of the row (#99).
+ * horizontally through the rest of the row.
  */
 function getNearestClearSourceStepX(src: Bounds, channelY: number, obstacles: Bounds[]): number {
   let stepX = src.x + src.width + STEP_CLEARANCE;
@@ -291,14 +299,13 @@ interface CollinearDetourContext {
 }
 
 /**
- * Detours a currently-blocked but genuinely forward, currently-collinear
- * edge into a channel below everything and back up, the same shape of
- * route `computeFeedbackWaypoints` builds for a true loop-back -- but
- * anchored at the source's right edge and the target's left edge instead
- * of their bottom-centers, so a forward edge still visually leaves from
- * the right and arrives from the left even while detouring (a regression this fixes).
- * Falling back to bottom-center anchors here would make an ordinary
- * forward edge read as a loop-back whenever it needs to dodge an obstacle.
+ * Detours a blocked, genuinely forward, collinear edge into a channel below
+ * everything and back up, matching the loop-back detour shape -- but anchored
+ * at the source's right edge and the target's left edge instead of their
+ * bottom-centers, so a forward edge still visually leaves from the right and
+ * arrives from the left even while detouring. Falling back to bottom-center
+ * anchors here would make an ordinary forward edge read as a loop-back whenever
+ * it needs to dodge an obstacle.
  */
 function computeCollinearDetourWaypoints(
   srcExit: Point,
@@ -343,10 +350,9 @@ interface ForwardStepBlockerContext {
 
 /**
  * The S-bend's vertical leg sits at `stepX` and must not pass through an
- * unrelated shape that now happens to sit between source and target (e.g. a
- * sibling gateway branch kept collinear with the gateway by issue #88's
- * fix). Finds the leftmost obstacle straddling `stepX` within the leg's
- * y-span, if any.
+ * unrelated shape that sits between source and target (e.g. a sibling
+ * gateway branch kept collinear with the gateway). Finds the leftmost
+ * obstacle straddling `stepX` within the leg's y-span, if any.
  */
 function findForwardStepBlockerX(stepX: number, ctx: ForwardStepBlockerContext): number {
   const span = { start: ctx.yStart, end: ctx.yEnd };
@@ -503,6 +509,15 @@ function routeVerticalCollinearEdge(
   return undefined;
 }
 
+/**
+ * Computes orthogonal waypoints between `sourceBounds` and `targetBounds`
+ * avoiding `allBounds`, trying in order:
+ * 1. Vertically collinear connection (when centers align within 20px)
+ * 2. Forward horizontal connection (straight, obstacle-checked collinear detour, or S-bend)
+ * 3. Upward feedback channel (above span when clear)
+ * 4. Multi-row wrapped forward edge (when target sits on a lower wrapped row)
+ * 5. Downward feedback channel (below obstacles, stepping clear of blockers)
+ */
 export function routeOrthogonalEdge(
   sourceBounds: Bounds,
   targetBounds: Bounds,
@@ -525,11 +540,10 @@ export function routeOrthogonalEdge(
       y: Math.round(targetBounds.y + targetBounds.height / 2),
     };
 
-    // Straight collinear connection (0 bends), unless something now sits
-    // between source and target on that same track -- a multi-rank edge
-    // bypassing a chain of same-track nodes (e.g. a sibling branch kept
-    // collinear with its gateway by issue #88) can no longer assume the
-    // row is clear, since corridor routing is currently unwired (#81).
+    // Straight collinear connection (0 bends), unless an intervening shape
+    // sits between source and target on that same track (e.g. a multi-rank
+    // edge bypassing a chain of same-track nodes, since dummy corridor
+    // routing is unwired).
     if (srcExit.y === tgtEntry.y) {
       if (
         !allBounds ||
@@ -541,11 +555,9 @@ export function routeOrthogonalEdge(
       ) {
         return [srcExit, tgtEntry];
       }
-      // Drop into a channel below everything -- and, critically, check
-      // both the drop and the return leg for obstacles first, the same
-      // way a true feedback/loop-back edge does. An earlier version built
-      // this route by hand with no such check, so it could plow straight
-      // through some unrelated shape on the way back up.
+      // Drop into a channel below everything, checking both the drop and the
+      // return leg for obstacles first (matching feedback-edge routing) so the
+      // return climb never cuts through an unrelated shape.
       const channelY = computeChannelY(sourceBounds, targetBounds, allBounds);
       return computeCollinearDetourWaypoints(srcExit, tgtEntry, {
         sourceBounds,

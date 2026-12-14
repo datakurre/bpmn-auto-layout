@@ -1,3 +1,11 @@
+/**
+ * Port-aware orthogonal router for gateway fan-out and fan-in edges.
+ *
+ * Allocates at most one `top` and one `bottom` port when clear and unreserved by
+ * feedback/merge flows, routes remaining forward flows through `right` (outgoing) or
+ * `left` (incoming) with staggered `stepXOffset` values, and docks return-path flows
+ * onto reversed `right` / `bottom` gateway ports.
+ */
 import type { Bounds, Point } from '../types';
 import { routeOrthogonalEdge } from './orthogonal-router';
 import {
@@ -180,10 +188,9 @@ interface DirectRightOptions {
 
 // Shared by any rightward, same-row (collinear) direct connection: if the
 // straight line is blocked by an intervening shape (e.g. a chain of
-// same-track nodes a bypass edge jumps over, per issue #88, or an unrelated
-// branch that happens to share the row, per #92), detour below it. Corridor
-// routing is currently unwired (#81), so this is the only avoidance a
-// collinear edge gets.
+// same-track nodes a bypass edge jumps over, or an unrelated branch that
+// shares the row), detour below it. Because dummy-corridor routing is unwired,
+// this is the avoidance a collinear edge relies on.
 function routeCollinearWithDetour(exit: Point, entry: Point, obstacles: Bounds[]): Point[] {
   if (isHorizontalCorridorClear(exit.y, { start: exit.x, end: entry.x }, obstacles)) {
     return [exit, entry];
@@ -1079,6 +1086,11 @@ function routeAssignedRightFlows(
   }
 }
 
+/**
+ * Routes all outgoing edges from a gateway, separating feedback/return-path flows first
+ * (docking return targets via `top`/`bottom`), then assigning `top`, `bottom` (when not
+ * reserved by feedback), and staggered `right` ports to forward targets.
+ */
 export function routeGatewayOutgoingEdges(
   flows: GatewayFlowInfo[],
   options: GatewayRouteOptions
@@ -1183,6 +1195,11 @@ function routeIncomingFeedbackFlow(
   return false;
 }
 
+/**
+ * Routes all incoming edges to a gateway, handling feedback and return-path entries first
+ * (on `right`/`bottom` docks), then assigning `top`, `bottom`, and staggered `left`
+ * ports to forward incoming flows while avoiding obstacle and port collisions.
+ */
 export function routeGatewayIncomingEdges(
   flows: GatewayIncomingFlowInfo[],
   options: GatewayIncomingRouteOptions

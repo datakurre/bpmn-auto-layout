@@ -1,5 +1,12 @@
+/**
+ * Longest-path topological layer (rank) assignment for cycle-broken BPMN graphs.
+ */
 import type { DirectedGraph } from './graph';
 
+/**
+ * Assigns integer horizontal ranks (`0..maxRank`) via Kahn's topological traversal,
+ * ignoring `feedbackEdges` and breaking queue ties lexicographically by node ID.
+ */
 export function assignLayers(
   graph: DirectedGraph,
   feedbackEdges?: Set<string>

@@ -1,3 +1,11 @@
+/**
+ * Return-path detection and rank realignment for structured feedback loops.
+ *
+ * Identifies "return gateways" (whose sole non-attach outgoing edge is a feedback edge)
+ * and upstream "return nodes" (that cannot reach any `EndEvent` without traversing a
+ * feedback edge), placing them on intermediate ranks so return paths flow right-to-left
+ * cleanly between loop source and loop target.
+ */
 import { isAttachEdge, type DirectedGraph } from './graph';
 
 export interface ReturnPathAnalysis {
@@ -59,6 +67,10 @@ export function canReachEndEvent(
   return false;
 }
 
+/**
+ * Detects return gateways and their exclusive return-only upstream nodes (`returnNodes`),
+ * i.e. predecessors that cannot reach an `EndEvent` along non-feedback edges.
+ */
 export function detectReturnPathElements(
   graph: DirectedGraph,
   feedbackEdges: Set<string>
@@ -274,6 +286,11 @@ function updateReturnFeedbackEdges(
   }
 }
 
+/**
+ * Reassigns ranks for return gateways (aligned to target rank across lanes) and
+ * intermediate return nodes (placed in available per-lane ranks between target and
+ * source), then updates `options.feedbackEdges` in place to reflect reversed edges.
+ */
 export function alignReturnPathLayers(
   graph: DirectedGraph,
   ranks: Map<string, number>,

@@ -1,3 +1,7 @@
+/**
+ * Thin bpmn-moddle factory wrapper that creates and attaches `bpmndi:BPMNDiagram`,
+ * `bpmndi:BPMNPlane`, `bpmndi:BPMNShape`, `bpmndi:BPMNEdge`, and `bpmndi:BPMNLabel` elements.
+ */
 import type { BPMNModdle } from 'bpmn-moddle';
 import type { Bounds, Point } from './types';
 
@@ -12,6 +16,9 @@ export interface EdgeConfig {
   labelBounds?: Bounds;
 }
 
+/**
+ * Emits BPMN 2.0 Diagram Interchange (DI) shapes and edges onto a diagram plane.
+ */
 export class DiGenerator {
   private moddle: BPMNModdle;
 

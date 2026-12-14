@@ -1,3 +1,11 @@
+/**
+ * Artifact classification, data/text association collection, host-relative placement,
+ * and orthogonal association edge routing.
+ *
+ * Connected artifacts (`DataObjectReference` above, `DataStoreReference` below,
+ * `TextAnnotation` alternating above/below/side) are placed around their host node;
+ * `routeAssociationEdge` connects them orthogonally while detouring around obstacles.
+ */
 import { getElementDimensions } from '../di-constants';
 import { estimateTextAnnotationDimensions } from '../graph/label-layout';
 import type { Bounds, ElementDimension, Point } from '../types';

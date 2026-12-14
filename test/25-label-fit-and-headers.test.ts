@@ -109,17 +109,45 @@ describe('Long labels in collaborations with lanes', () => {
     expectSnapshotMatch(resultXml, '25-grant-review-collaboration');
   });
 
-  it('gives every activity the same size by default', async () => {
-    const { shapes } = await readLaidOutShapes(await layoutProcess(fixture));
-    const sizes = new Set(
-      [...shapes].filter(([id]) => id.startsWith('Task_')).map(([, b]) => `${b.width}x${b.height}`)
-    );
-    expect([...sizes]).toHaveLength(1);
-    expect(shapes.get('Task_DraftProposal')!.width).toBeGreaterThan(100);
+  it('keeps every activity at the default 100x80 size by default', async () => {
+    for (const options of [undefined, { normalizeActivitySizes: false }]) {
+      const layout = await readLaidOutShapes(await layoutProcess(fixture, options));
+      const sizes = new Set(
+        [...layout.shapes]
+          .filter(([id]) => id.startsWith('Task_'))
+          .map(([, b]) => `${b.width}x${b.height}`)
+      );
+      expect([...sizes]).toEqual(['100x80']);
+      const fit = measureLabelFit(layout);
+      expect(fit.overflowingHeaders).toEqual([]);
+      expect(fit.labelsInHeaderBand).toEqual([]);
+      expect(layout.labels.size).toBeGreaterThan(0);
+    }
   });
 
-  it('sizes each activity to its own label when normalizeActivitySizes is false', async () => {
-    const xml = await layoutProcess(fixture, { normalizeActivitySizes: false });
+  it('gives every activity the same stretched size when fitActivityLabels is true', async () => {
+    const layout = await readLaidOutShapes(
+      await layoutProcess(fixture, { fitActivityLabels: true })
+    );
+    const sizes = new Set(
+      [...layout.shapes]
+        .filter(([id]) => id.startsWith('Task_'))
+        .map(([, b]) => `${b.width}x${b.height}`)
+    );
+    expect([...sizes]).toHaveLength(1);
+    expect(layout.shapes.get('Task_DraftProposal')!.width).toBeGreaterThan(100);
+    expect(measureLabelFit(layout)).toEqual({
+      overflowingHeaders: [],
+      overflowingTasks: [],
+      labelsInHeaderBand: [],
+    });
+  });
+
+  it('sizes each activity to its own label when fitActivityLabels is true and normalizeActivitySizes is false', async () => {
+    const xml = await layoutProcess(fixture, {
+      fitActivityLabels: true,
+      normalizeActivitySizes: false,
+    });
     const layout = await readLaidOutShapes(xml);
     const sizes = new Set(
       [...layout.shapes]
@@ -128,17 +156,6 @@ describe('Long labels in collaborations with lanes', () => {
     );
     expect(sizes.size).toBeGreaterThan(1);
     expect(measureLabelFit(layout).overflowingTasks).toEqual([]);
-  });
-
-  it('fits every header, task label and element label', async () => {
-    const layout = await readLaidOutShapes(await layoutProcess(fixture));
-    expect(measureLabelFit(layout)).toEqual({
-      overflowingHeaders: [],
-      overflowingTasks: [],
-      labelsInHeaderBand: [],
-    });
-    expect(layout.labels.size).toBeGreaterThan(0);
-    expect(layout.shapes.get('Task_DraftProposal')!.width).toBeGreaterThan(100);
   });
 
   it('reports what does not fit when a diagram keeps its own cramped shapes', () => {

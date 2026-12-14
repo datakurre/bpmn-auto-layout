@@ -1,3 +1,12 @@
+/**
+ * Maps `(rank, track)` assignments to concrete pixel `Bounds`.
+ *
+ * Computes column widths/X positions (wrapping into additional rows when a lane-free
+ * `widthBudget` is exceeded), assigns abstract horizontal tracks (flat with 2-pass dummy
+ * barycenter sweeps, or stacked per lane), and converts tracks to pixel Y using each
+ * track's dynamic half-height extents (plus boundary event clearance). Activity boxes
+ * stay at bpmn-js defaults (100x80) unless `fitActivityLabels` is enabled.
+ */
 import { isAttachEdge, type DirectedGraph } from './graph';
 import {
   DEFAULT_GRID_SPACING,
@@ -6,6 +15,7 @@ import {
   MIN_COLUMN_WIDTH,
   MIN_TRACK_HALF_HEIGHT,
   BOUNDARY_TRACK_PADDING,
+  getElementDimensions,
 } from '../di-constants';
 import { alignMergeNodeTrack } from './dummy-nodes';
 import { computeNodeDimensions } from './text-fit';
@@ -23,14 +33,23 @@ interface TrackContext {
   nodeToLane?: Map<string, number>;
 }
 
+interface NodeSizingConfig {
+  fitActivityLabels?: boolean;
+  activityDimensions?: ElementDimension;
+}
+
 interface ColConfig {
   maxRank: number;
   startX: number;
   gridSpacing: number;
   widthBudget?: number;
+  fitActivityLabels?: boolean;
   activityDimensions?: ElementDimension;
 }
 
+/**
+ * Assigns pixel `Bounds` to every node in `graph` from its topological `ranks`.
+ */
 export function assignCoordinates(
   graph: DirectedGraph,
   ranks: Map<string, number>,
@@ -47,6 +66,7 @@ export function assignCoordinates(
     startX,
     gridSpacing,
     widthBudget: hasLanes ? undefined : options?.widthBudget,
+    fitActivityLabels: options?.fitActivityLabels,
     activityDimensions: options?.activityDimensions,
   });
 
@@ -60,6 +80,7 @@ export function assignCoordinates(
     ranks,
     rankRows,
     graph,
+    fitActivityLabels: options?.fitActivityLabels,
     activityDimensions: options?.activityDimensions,
   });
 }
@@ -86,6 +107,7 @@ interface ColInfo {
   ranks: Map<string, number>;
   rankRows: Map<number, number>;
   graph?: DirectedGraph;
+  fitActivityLabels?: boolean;
   activityDimensions?: ElementDimension;
 }
 
@@ -101,14 +123,14 @@ interface TrackYContext {
   rowOffsets: Map<number, number>;
 }
 
-function getNodeDimensions(
-  node: { data?: any },
-  activityDimensions?: ElementDimension
-): ElementDimension {
+function getNodeDimensions(node: { data?: any }, sizing: NodeSizingConfig): ElementDimension {
   if (node.data?.isDummy) {
     return { width: 0, height: 0 };
   }
-  return computeNodeDimensions(node.data?.$type, node.data?.name, activityDimensions);
+  if (!sizing.fitActivityLabels) {
+    return getElementDimensions(node.data?.$type);
+  }
+  return computeNodeDimensions(node.data?.$type, node.data?.name, sizing.activityDimensions);
 }
 
 function collectTrackExtents(ctx: TrackYContext): Map<number, TrackExtent> {
@@ -122,7 +144,7 @@ function collectTrackExtents(ctx: TrackYContext): Map<number, TrackExtent> {
     const rowOffset = ctx.rowOffsets.get(row) || 0;
     const track = baseTrack + rowOffset;
 
-    const dim = getNodeDimensions(node, ctx.colInfo.activityDimensions);
+    const dim = getNodeDimensions(node, ctx.colInfo);
     const h = node.data?.customHeight ?? dim.height;
     const hasBottomBoundary = Boolean(
       graph && graph.outEdges(node.id).some((e) => isAttachEdge(e))
@@ -144,6 +166,10 @@ function collectTrackExtents(ctx: TrackYContext): Map<number, TrackExtent> {
   return extents;
 }
 
+/**
+ * Computes pixel center-Y coordinates for every active track using dynamic top/bottom
+ * half-height extents plus 40px vertical spacing (and 120px per skipped empty track).
+ */
 function computeTrackYPositions(ctx: TrackYContext): Map<number, number> {
   const extents = collectTrackExtents(ctx);
   const sortedTracks = Array.from(extents.keys()).sort((a, b) => a - b);
@@ -220,7 +246,7 @@ function computeFinalBounds(
   for (const node of nodes) {
     const rank = colInfo.ranks.get(node.id) || 0;
     const row = colInfo.rankRows.get(rank) || 0;
-    const dim = getNodeDimensions(node, colInfo.activityDimensions);
+    const dim = getNodeDimensions(node, colInfo);
     const w = node.data?.customWidth ?? dim.width;
     const h = node.data?.customHeight ?? dim.height;
     const colWidth = colInfo.colWidths.get(rank)!;
@@ -253,7 +279,7 @@ function computeColumnPositions(
     let maxWidth = 0;
     for (const id of nodeIds) {
       const node = graph.getNode(id)!;
-      const dim = getNodeDimensions(node, config.activityDimensions);
+      const dim = getNodeDimensions(node, config);
       const w = node.data?.customWidth ?? dim.width;
       maxWidth = Math.max(maxWidth, w);
     }
@@ -279,6 +305,10 @@ function computeColumnPositions(
   return { colWidths, colX, rankRows };
 }
 
+/**
+ * Assigns horizontal tracks in a single-lane/lane-free scope and runs 2-pass
+ * forward/backward barycenter sweeps to straighten dummy-node corridors.
+ */
 function computeFlatTracks(
   graph: DirectedGraph,
   ranks: Map<string, number>,
@@ -350,7 +380,7 @@ function sweepRankDummyBarycenter(
   // (or within one track of) one of these: resolveRankCollisions only pushes
   // downward, so such a move would either shove the real node -- and its whole
   // branch -- off its parent's track, or push the dummy past it so the long
-  // edge cuts through that branch (#99). The dummy keeps its current track.
+  // edge cuts through that branch. The dummy keeps its current track.
   const realTracks = nodesInRank.filter((n) => !n.data?.isDummy).map((n) => ctx.tracks.get(n.id)!);
 
   for (const node of dummiesInRank) {
@@ -368,6 +398,11 @@ function sweepRankDummyBarycenter(
   resolveRankCollisions(nodesInRank, ctx.tracks, graph);
 }
 
+/**
+ * Assigns local tracks independently per lane (ignoring cross-lane parents), normalizes
+ * each lane to start at 0 (reserving an extra track when a lane originates feedback
+ * edges), and stacks lanes vertically via `computeLaneStartOffsets`.
+ */
 function computeLaneAwareTracks(
   graph: DirectedGraph,
   ranks: Map<string, number>,
@@ -578,7 +613,8 @@ function resolveRankCollisions(
       return oA - oB;
     }
     // Real BPMN nodes take priority over virtual dummy routing nodes: when tracks
-    // and orders tie, dummies sort last so they are pushed up, not the real node.
+    // and orders tie, dummies sort last so they are pushed to higher track
+    // numbers (downward in Y) rather than displacing a real node.
     return Number(b.data?.isDummy) - Number(a.data?.isDummy);
   });
 

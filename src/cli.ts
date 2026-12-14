@@ -1,3 +1,8 @@
+/**
+ * Command-line interface for `bpmn-auto-layout`. Parses flags (`-i`, `-s`,
+ * `--fit-activity-labels`, `--no-normalize-sizes`, `-v`, `-h`) and delegates
+ * layout to `layoutProcess`.
+ */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { layoutProcess } from './index';
 
@@ -30,7 +35,8 @@ Auto-layout BPMN 2.0 diagrams, generating missing DI information.
 Options:
   -i, --in-place         Overwrite the input file in place
   -s, --spacing <number> Set grid spacing between elements (default: 60)
-  --no-normalize-sizes   Size each activity to its own label instead of one shared size
+  --fit-activity-labels  Stretch activities beyond 100x80 to fit long labels
+  --no-normalize-sizes   With --fit-activity-labels, size each activity to its own label
   -v, --version          Show version number
   -h, --help             Show help
 `;
@@ -38,6 +44,7 @@ Options:
 interface ParsedArgs {
   inPlace: boolean;
   spacing?: number;
+  fitActivityLabels: boolean;
   normalizeSizes: boolean;
   showHelp: boolean;
   showVersion: boolean;
@@ -48,6 +55,7 @@ interface ParsedArgs {
 function parseCliArgs(args: string[]): ParsedArgs {
   let inPlace = false;
   let spacing: number | undefined;
+  let fitActivityLabels = false;
   let normalizeSizes = true;
   let showHelp = false;
   let showVersion = false;
@@ -61,6 +69,8 @@ function parseCliArgs(args: string[]): ParsedArgs {
       showVersion = true;
     } else if (arg === '-i' || arg === '--in-place') {
       inPlace = true;
+    } else if (arg === '--fit-activity-labels') {
+      fitActivityLabels = true;
     } else if (arg === '--no-normalize-sizes') {
       normalizeSizes = false;
     } else if (arg === '-s' || arg === '--spacing') {
@@ -76,6 +86,7 @@ function parseCliArgs(args: string[]): ParsedArgs {
   return {
     inPlace,
     spacing,
+    fitActivityLabels,
     normalizeSizes,
     showHelp,
     showVersion,
@@ -84,6 +95,10 @@ function parseCliArgs(args: string[]): ParsedArgs {
   };
 }
 
+/**
+ * Executes the CLI with injectable I/O (`CliIo`) for deterministic unit testing.
+ * Returns process exit code `0` on success or `1` on error.
+ */
 export async function runCli(args: string[], io: CliIo = defaultIo): Promise<number> {
   const parsed = parseCliArgs(args);
 
@@ -101,6 +116,7 @@ export async function runCli(args: string[], io: CliIo = defaultIo): Promise<num
     const xml = io.readFile(parsed.input, 'utf-8');
     const result = await layoutProcess(xml, {
       gridSpacing: parsed.spacing,
+      fitActivityLabels: parsed.fitActivityLabels,
       normalizeActivitySizes: parsed.normalizeSizes,
     });
 

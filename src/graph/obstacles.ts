@@ -1,3 +1,8 @@
+/**
+ * Shared open-interval orthogonal segment-vs-box collision geometry used by the
+ * orthogonal router, gateway router, merge-port selector, and swimlane message router.
+ * Touching a box boundary does not count as blocking.
+ */
 import type { Bounds } from '../types';
 
 /**

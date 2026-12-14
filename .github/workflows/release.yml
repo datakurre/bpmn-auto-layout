@@ -1,0 +1,157 @@
+name: Release Distribution
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (defaults to v<package.json version>)'
+        required: false
+        type: string
+      prerelease:
+        description: 'Mark release as prerelease'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: 'release-${{ github.ref }}'
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Cache Nix Flake inputs
+        uses: DeterminateSystems/magic-nix-cache-action@main
+
+      - name: Configure Cachix
+        uses: cachix/cachix-action@v15
+        with:
+          name: datakurre
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+
+      - name: Resolve and validate release version
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          VERSION=$(nix develop --command node -p "require('./package.json').version")
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="${INPUT_TAG:-v${VERSION}}"
+          fi
+
+          if [ "${TAG}" != "v${VERSION}" ]; then
+            echo "::error::Release tag '${TAG}' does not match package.json version 'v${VERSION}'."
+            exit 1
+          fi
+
+          PRERELEASE="false"
+          if [ "${INPUT_PRERELEASE}" = "true" ] || [[ "${TAG}" == *-* ]]; then
+            PRERELEASE="true"
+          fi
+
+          {
+            echo "tag=${TAG}"
+            echo "version=${VERSION}"
+            echo "prerelease=${PRERELEASE}"
+          } >> "${GITHUB_OUTPUT}"
+
+      - name: Verify code quality, tests (100% coverage), and clean build
+        run: |
+          nix develop --command sh -c "rm -rf dist && npm ci && npm run typecheck && npm run build && npm test && npm run lint && npm run format:check"
+
+      - name: Pack importable npm tarball
+        id: pack
+        run: |
+          mkdir -p release-assets
+          TARBALL=$(nix develop --command npm pack --ignore-scripts --pack-destination release-assets | tail -n 1)
+          if [ ! -f "release-assets/${TARBALL}" ]; then
+            echo "::error::Expected tarball release-assets/${TARBALL} was not created."
+            exit 1
+          fi
+          cp "release-assets/${TARBALL}" release-assets/bpmn-auto-layout.tgz
+          (cd release-assets && sha256sum "${TARBALL}" bpmn-auto-layout.tgz > SHA256SUMS.txt)
+          echo "tarball=${TARBALL}" >> "${GITHUB_OUTPUT}"
+
+      - name: Smoke-test packed tarball as an external consumer
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          TARBALL_ABS="$(pwd)/release-assets/${TARBALL}"
+          SMOKE_DIR=$(mktemp -d)
+          trap 'rm -rf "${SMOKE_DIR}"' EXIT
+
+          cat > "${SMOKE_DIR}/smoke.mjs" <<'EOF'
+          import { layoutProcess } from 'bpmn-auto-layout';
+          const xml = await layoutProcess('<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="D1"><bpmn:process id="P1"><bpmn:startEvent id="S1"/></bpmn:process></bpmn:definitions>');
+          if (!xml.includes('bpmndi:BPMNShape')) throw new Error('ESM smoke test failed');
+          EOF
+
+          cat > "${SMOKE_DIR}/smoke.cjs" <<'EOF'
+          const { layoutProcess } = require('bpmn-auto-layout');
+          layoutProcess('<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="D1"><bpmn:process id="P1"><bpmn:startEvent id="S1"/></bpmn:process></bpmn:definitions>')
+            .then((xml) => {
+              if (!xml.includes('bpmndi:BPMNShape')) throw new Error('CJS smoke test failed');
+            });
+          EOF
+
+          nix develop --command sh -c '
+            set -e
+            cd "$1"
+            npm init -y >/dev/null 2>&1
+            npm install --omit=dev "$2"
+            node smoke.mjs
+            node smoke.cjs
+            test -f node_modules/bpmn-auto-layout/dist/index.d.ts
+            npx --no-install bpmn-auto-layout --version
+          ' sh "${SMOKE_DIR}" "${TARBALL_ABS}"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release-assets/* --clobber
+          else
+            NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+            printf '%s\n' \
+              "Install directly from GitHub Releases (no npmjs.org required):" \
+              "" \
+              '```bash' \
+              "# Pinned release" \
+              "npm install https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${TARBALL}" \
+              "" \
+              "# Latest release" \
+              "npm install https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/bpmn-auto-layout.tgz" \
+              '```' > "${NOTES_FILE}"
+            FLAGS=()
+            if [ "${PRERELEASE}" = "true" ]; then
+              FLAGS+=(--prerelease)
+            fi
+            gh release create "${TAG}" release-assets/* \
+              --title "${TAG}" \
+              --target "${GITHUB_SHA}" \
+              --notes-file "${NOTES_FILE}" \
+              --generate-notes \
+              "${FLAGS[@]}"
+          fi

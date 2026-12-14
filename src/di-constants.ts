@@ -1,3 +1,7 @@
+/**
+ * Centralized BPMN 2.0 Diagram Interchange geometry constants: default element sizes,
+ * label margins, canvas/pool/lane/grid offsets, and subprocess container paddings.
+ */
 import type { ElementDimension } from './types';
 
 export const DEFAULT_DIMENSIONS: Readonly<Record<string, ElementDimension>> = {

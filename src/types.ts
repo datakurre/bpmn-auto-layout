@@ -1,3 +1,8 @@
+/**
+ * Shared public TypeScript types for geometry (`Point`, `Bounds`, `ElementDimension`),
+ * layout configuration (`AutoLayoutOptions`), quality scoring (`DiagramQualityScore`),
+ * and diagnostics (`LayoutWarning`, `LayoutWarningCode`).
+ */
 export interface Point {
   x: number;
   y: number;
@@ -44,15 +49,24 @@ export interface AutoLayoutOptions {
   alignEndEvents?: boolean;
 
   /**
-   * Whether every activity (task, call activity) gets the same size: the
-   * smallest box that fits the longest label in the diagram. When false, each
-   * activity is sized to its own label. Defaults to true.
+   * Whether activities (tasks, call activities) may be stretched beyond the
+   * default bpmn-js size (100x80) to fit long labels. Defaults to false.
+   */
+  fitActivityLabels?: boolean;
+
+  /**
+   * When `fitActivityLabels` is enabled, whether every activity (task, call
+   * activity) gets the same size: the smallest box that fits the longest label
+   * in the diagram. When false, each activity is sized to its own label.
+   * Has no effect when `fitActivityLabels` is false (all activities stay
+   * 100x80). Defaults to true.
    */
   normalizeActivitySizes?: boolean;
 
   /**
-   * The uniform activity size, resolved from `normalizeActivitySizes` by the
-   * layout engine for each diagram. Not meant to be set by callers.
+   * The uniform activity size, resolved from `fitActivityLabels` and
+   * `normalizeActivitySizes` by the layout engine for each diagram. Not meant
+   * to be set by callers.
    * @internal
    */
   activityDimensions?: ElementDimension;

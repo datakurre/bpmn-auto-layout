@@ -1,3 +1,7 @@
+/**
+ * Post-layout canvas normalization ensuring all DI shapes, labels, and edge waypoints
+ * sit at or beyond the configured positive canvas margin.
+ */
 import { CANVAS_MARGIN } from './di-constants';
 
 interface PlaneGeometry {
@@ -53,6 +57,11 @@ function applyShift(geometry: PlaneGeometry, shiftX: number, shiftY: number): vo
   }
 }
 
+/**
+ * Translates every shape, label, and edge waypoint on `plane` by the minimum positive
+ * shift required so that `minX >= margin` and `minY >= margin`. Shapes already past
+ * the margin are never shifted inward.
+ */
 export function normalizePlaneOrigin(plane: any, margin = CANVAS_MARGIN): void {
   const elements = plane?.planeElement || [];
   const geometry = collectPlaneGeometry(elements);

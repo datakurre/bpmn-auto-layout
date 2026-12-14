@@ -1,3 +1,9 @@
+/**
+ * Row-packing layout for scope elements outside the main sequence-flow graph:
+ * event subprocesses, `isForCompensation` handlers, and unconnected artifacts.
+ * Places items in rows below `diagramBounds` (which includes provisional sequence-flow
+ * channels so loops do not collide with disconnected containers).
+ */
 import { SUBPROCESS_MIN_HEIGHT, SUBPROCESS_MIN_WIDTH, isSubProcessType } from '../di-constants';
 import type { Bounds, Point } from '../types';
 import { getArtifactDimensions } from './artifact-layout';
@@ -64,6 +70,11 @@ function getItemHostPreferredX(item: any, ctx: DisconnectedLayoutContext): numbe
   return b ? b.x : -1;
 }
 
+/**
+ * Places disconnected items (`EventSubProcess`, compensation handlers, unconnected
+ * artifacts) in left-to-right wrapped rows below `diagramBounds.maxY`, aligning
+ * compensation handlers near their associated host X when possible.
+ */
 export function layoutDisconnectedElements(
   items: any[],
   diagramBounds: { minX: number; maxX: number; maxY: number },

@@ -4,8 +4,14 @@ Auto-layout BPMN 2.0 diagrams, generating missing DI (Diagram Interchange) infor
 
 ## Installation
 
+Install directly from [GitHub Releases](https://github.com/datakurre/bpmn-auto-layout/releases) (no npmjs.org registry required):
+
 ```bash
-npm install bpmn-auto-layout
+# Pinned release
+npm install https://github.com/datakurre/bpmn-auto-layout/releases/download/v0.1.0/bpmn-auto-layout-0.1.0.tgz
+
+# Latest release
+npm install https://github.com/datakurre/bpmn-auto-layout/releases/latest/download/bpmn-auto-layout.tgz
 ```
 
 ## Usage

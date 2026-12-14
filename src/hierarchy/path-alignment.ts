@@ -1,3 +1,11 @@
+/**
+ * Post-placement, pre-routing horizontal alignment passes.
+ *
+ * - `alignIntraProcessBranches`: Shifts non-parallel split gateways and their non-join
+ *   subtrees rightward when an unrelated node occupies the vertical drop corridor to a join.
+ * - `alignCollaborationPaths` & `alignVerticallyStackedPaths`: Iteratively aligns
+ *   inter-pool message-flow endpoints horizontally across pools, then unifies pool widths.
+ */
 import type { AutoLayoutOptions, Bounds } from '../types';
 import { buildScopeGraph, getRefId, partitionScopeElements } from './subprocess-layout';
 import { findFeedbackEdges } from '../graph/cycle-removal';
@@ -260,6 +268,11 @@ function applyPairShift(pair: MessagePair, ctx: PairShiftContext): boolean {
   return true;
 }
 
+/**
+ * Iteratively aligns inter-pool message-flow source/target pairs vertically by shifting the
+ * upstream-lagging endpoint and its forward subtree rightward (up to 10 passes), then
+ * unifies pool widths via `unifyCollaborationPoolWidths`.
+ */
 export function alignCollaborationPaths(opts: CollaborationAlignmentContext): void {
   const { definitions, collaboration } = opts;
   const messageFlows = collaboration?.messageFlows || [];
@@ -302,6 +315,10 @@ export function alignCollaborationPaths(opts: CollaborationAlignmentContext): vo
   unifyCollaborationPoolWidths(opts);
 }
 
+/**
+ * Expands all pools in a collaboration to the same width (the maximum of existing pool
+ * widths and shifted rightmost shape extents + 60px margin) and updates enclosed lanes.
+ */
 export function unifyCollaborationPoolWidths(opts: CollaborationAlignmentContext): void {
   if (!opts.allPools || opts.allPools.length <= 1) {
     return;
@@ -582,6 +599,11 @@ function findCandidateObstacle(
   return undefined;
 }
 
+/**
+ * Resolves intra-process vertical corridor collisions by shifting a non-parallel split
+ * gateway and its non-join subtree rightward to the next parallel column when shifting
+ * causes no overlaps.
+ */
 export function alignIntraProcessBranches(ctx: IntraProcessAlignmentContext): boolean {
   const { process, result } = ctx;
   const boundsMap = new Map<string, Bounds>(result.shapes.map((s) => [s.element.id, s.bounds]));
@@ -625,6 +647,10 @@ export function alignIntraProcessBranches(ctx: IntraProcessAlignmentContext): bo
   return true;
 }
 
+/**
+ * Runs `alignIntraProcessBranches` on every participant process in a collaboration,
+ * followed by cross-pool `alignCollaborationPaths`.
+ */
 export function alignVerticallyStackedPaths(opts: CollaborationAlignmentContext): void {
   const { definitions, collaboration } = opts;
   const participants = collaboration?.participants || [];

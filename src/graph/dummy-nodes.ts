@@ -1,3 +1,8 @@
+/**
+ * Virtual dummy-node insertion for multi-rank forward edges (`rankDiff > 1`) and
+ * merge-track averaging. Splitting long forward edges into per-rank `__dummy__` nodes
+ * reserves horizontal corridor tracks during coordinate assignment.
+ */
 import { DirectedGraph, isAttachEdge } from './graph';
 import { routeOrthogonalEdge } from './orthogonal-router';
 import type { Bounds, Point } from '../types';
@@ -12,6 +17,10 @@ export interface DummyInsertionResult {
   edgeDummyChains: Map<string, string[]>;
 }
 
+/**
+ * Splits forward non-attach, non-feedback edges spanning more than one rank into chains of
+ * zero-size `__dummy__` nodes (`augmentedGraph` / `augmentedRanks`) to reserve corridor tracks.
+ */
 export function insertDummyNodes(
   graph: DirectedGraph,
   ranks: Map<string, number>,
@@ -76,6 +85,10 @@ export function insertDummyNodes(
   return { augmentedGraph, augmentedRanks, edgeDummyChains };
 }
 
+/**
+ * Computes the horizontal track for a multi-parent merge node by averaging its parent tracks,
+ * preferring an adjacent integer track when `avg` is fractional within 1 track.
+ */
 export function alignMergeNodeTrack(
   _nodeId: string,
   inEdges: Array<{ source: string }>,
@@ -99,7 +112,7 @@ export function alignMergeNodeTrack(
  * points to pass through: the flow's own exit point, the center of each dummy
  * node bounds along the way, then the flow's own entry point.
  *
- * NOT wired into the layout pipeline (see #81) -- and not just pending a
+ * NOT wired into the layout pipeline -- and not just pending a
  * straightening sweep. `computeFlatTracks` already runs one
  * (`refineDummyTracksWithBarycenterSweeps`, two forward/backward passes), and
  * it works: a chain's dummies do land on a straight line between their real

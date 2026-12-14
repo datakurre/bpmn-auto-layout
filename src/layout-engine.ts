@@ -1,3 +1,11 @@
+/**
+ * Top-level BPMN 2.0 layout orchestrator (`LayoutEngine`) and collaboration port helpers.
+ *
+ * Coordinates the full pipeline: XML parsing -> flow validation -> uniform activity sizing ->
+ * per-scope node placement -> pool/lane sizing -> post-placement alignment & boundary
+ * re-docking -> single final per-scope routing -> message-flow routing -> label placement ->
+ * DI emission -> origin normalization -> post-layout diagnostics.
+ */
 import { BpmnModdle, type BPMNModdle } from 'bpmn-moddle';
 import { DiGenerator } from './di-generator';
 import {
@@ -69,6 +77,9 @@ interface PoolAndLanesParams {
   allPools: PoolEntry[];
 }
 
+/**
+ * Orchestrates BPMN 2.0 auto-layout for standalone processes and multi-pool collaborations.
+ */
 export class LayoutEngine {
   private moddle: BPMNModdle;
   private diGenerator: DiGenerator;
@@ -127,7 +138,7 @@ export class LayoutEngine {
   }
 
   private resolveOptions(definitions: any): AutoLayoutOptions | undefined {
-    if (this.userOptions?.normalizeActivitySizes === false) {
+    if (!this.userOptions?.fitActivityLabels || this.userOptions.normalizeActivitySizes === false) {
       return this.userOptions;
     }
     const processes = definitions.rootElements.filter((el: any) => el.$type === 'bpmn:Process');
@@ -143,6 +154,11 @@ export class LayoutEngine {
     return rootElements.find((el: any) => el.$type === 'bpmn:Process');
   }
 
+  /**
+   * Lays out standalone `bpmn:Process` roots vertically stacked on the plane:
+   * aligns branches, re-attaches boundaries, routes each scope once, translates
+   * subsequent processes downward, computes lanes, and places external labels.
+   */
   private layoutSingleProcesses(definitions: any, plane: any): void {
     const processes = definitions.rootElements.filter((el: any) => el.$type === 'bpmn:Process');
     const FIRST_PROCESS_Y = PROCESS_START_Y;
@@ -216,6 +232,12 @@ export class LayoutEngine {
     }
   }
 
+  /**
+   * Lays out a `bpmn:Collaboration`: orders participants, sizes pools/lanes (using
+   * provisional routing for white-box Y extents), runs cross-pool vertical-path alignment
+   * and width unification, re-docks boundaries, routes all scopes and message flows once,
+   * and lays out all external labels.
+   */
   private layoutCollaboration(
     definitions: any,
     collaboration: any,
@@ -691,6 +713,10 @@ export interface PoolPortsMap {
   sourcePorts: Map<string, number>;
 }
 
+/**
+ * Computes spread X port coordinates along each pool's border for every message flow
+ * entering or leaving that pool, preventing overlapping endpoints.
+ */
 export function resolveAllPoolPorts(
   participants: any[],
   messageFlows: any[],
@@ -751,6 +777,10 @@ export interface TargetPortParams {
   isTargetPool?: boolean;
 }
 
+/**
+ * Spreads target X connection ports when multiple message flows land on the same pool or
+ * flow element, sorting flows by their effective horizontal approach X to avoid crossings.
+ */
 export function computeTargetPortX(params: TargetPortParams): number | undefined {
   const { flow, flowsForTarget, tgtBounds, allShapesMap, obstacles, channelY, isTargetPool } =
     params;
@@ -795,6 +825,10 @@ export function computeTargetPortX(params: TargetPortParams): number | undefined
   return tgtBounds.x + Math.round((tgtBounds.width * (index + 1)) / (sorted.length + 1));
 }
 
+/**
+ * Orders collaboration participants vertically, preserving their pre-existing Y order
+ * whenever the input diagram already contains participant DI bounds.
+ */
 export function orderCollaborationParticipants(
   participants: any[],
   existingY?: Map<string, number>

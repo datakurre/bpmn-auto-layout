@@ -239,7 +239,7 @@ describe('cli', () => {
     expect(codeDangling).toBe(0);
   });
 
-  it('sizes each activity to its own label with --no-normalize-sizes', async () => {
+  it('keeps activities at 100x80 by default and stretches them with --fit-activity-labels', async () => {
     const twoTasks = `<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
   <bpmn:process id="Process_1" isExecutable="false">
@@ -248,7 +248,9 @@ describe('cli', () => {
     <bpmn:sequenceFlow id="Flow_1" sourceRef="Task_Short" targetRef="Task_Long" />
   </bpmn:process>
 </bpmn:definitions>`;
-    const shortTaskWidth = async (args: string[]): Promise<number> => {
+    const taskBounds = async (
+      args: string[]
+    ): Promise<Record<'Task_Short' | 'Task_Long', { width: number; height: number }>> => {
       let written = '';
       const io: CliIo = {
         stdout: () => {},
@@ -259,11 +261,31 @@ describe('cli', () => {
         },
       };
       expect(await runCli([...args, 'in.bpmn', 'out.bpmn'], io)).toBe(0);
-      const shape = written.match(/bpmnElement="Task_Short">\s*<dc:Bounds[^>]*width="(\d+)"/);
-      return Number(shape![1]);
+      const readSize = (id: string) => {
+        const match = written.match(
+          new RegExp(`bpmnElement="${id}">\\s*<dc:Bounds[^>]*width="(\\d+)"\\s+height="(\\d+)"`)
+        );
+        return { width: Number(match![1]), height: Number(match![2]) };
+      };
+      return { Task_Short: readSize('Task_Short'), Task_Long: readSize('Task_Long') };
     };
 
-    expect(await shortTaskWidth([])).toBeGreaterThan(100);
-    expect(await shortTaskWidth(['--no-normalize-sizes'])).toBe(100);
+    expect(await taskBounds([])).toEqual({
+      Task_Short: { width: 100, height: 80 },
+      Task_Long: { width: 100, height: 80 },
+    });
+    expect(await taskBounds(['--no-normalize-sizes'])).toEqual({
+      Task_Short: { width: 100, height: 80 },
+      Task_Long: { width: 100, height: 80 },
+    });
+
+    const uniformStretched = await taskBounds(['--fit-activity-labels']);
+    expect(uniformStretched.Task_Short.width).toBeGreaterThan(100);
+    expect(uniformStretched.Task_Long.width).toBeGreaterThan(100);
+    expect(uniformStretched.Task_Short).toEqual(uniformStretched.Task_Long);
+
+    const perLabelStretched = await taskBounds(['--fit-activity-labels', '--no-normalize-sizes']);
+    expect(perLabelStretched.Task_Short).toEqual({ width: 100, height: 80 });
+    expect(perLabelStretched.Task_Long.width).toBeGreaterThan(100);
   });
 });

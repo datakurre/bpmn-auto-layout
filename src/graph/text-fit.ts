@@ -1,3 +1,8 @@
+/**
+ * Estimates `bpmn-js` greedy text wrapping to size individual or uniform activity
+ * boxes (`computeNodeDimensions`, `computeUniformActivityDimensions`) and rotated
+ * pool/lane header bands (`computeHeaderLabelLength`).
+ */
 import { getElementDimensions, isSubProcessType } from '../di-constants';
 import { estimateWordWidth } from './label-layout';
 import type { ElementDimension } from '../types';
