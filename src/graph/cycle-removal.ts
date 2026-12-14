@@ -3,6 +3,7 @@
  * Identifies back-edges via DFS so downstream layer assignment operates on a DAG.
  */
 import type { DirectedGraph } from './graph';
+import { compareStrings } from '../utils';
 
 /**
  * Performs a deterministic DFS (starting from in-degree-0 nodes, sorting outgoing edges
@@ -19,7 +20,7 @@ export function findFeedbackEdges(graph: DirectedGraph): Set<string> {
 
   function dfs(uId: string): void {
     state.set(uId, 1);
-    const outEdges = graph.outEdges(uId).sort((a, b) => a.target.localeCompare(b.target));
+    const outEdges = graph.outEdges(uId).sort((a, b) => compareStrings(a.target, b.target));
 
     for (const edge of outEdges) {
       const vId = edge.target;

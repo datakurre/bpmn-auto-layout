@@ -322,4 +322,38 @@ describe('Iteration 13: Compensation Handlers', () => {
     );
     expect(boundsMap.has('Handler_Orphan')).toBe(true);
   });
+
+  it('orders mixed hosted and unhosted disconnected items with a strict weak ordering', () => {
+    const hostLeft = { id: 'Host_Left', x: 100, y: 100, width: 100, height: 80 };
+    const hostRight = { id: 'Host_Right', x: 400, y: 100, width: 100, height: 80 };
+    const handlerRight = { id: 'H_Right', isForCompensation: true, $type: 'bpmn:Task' };
+    const handlerLeft = { id: 'H_Left', isForCompensation: true, $type: 'bpmn:Task' };
+    const unhostedNote = { id: 'Note_Unhosted', $type: 'bpmn:TextAnnotation', text: 'Note' };
+
+    const associations = [
+      { sourceRef: 'Host_Left', targetRef: 'H_Left' },
+      { sourceRef: 'Host_Right', targetRef: 'H_Right' },
+    ];
+
+    const permutations = [
+      [handlerRight, unhostedNote, handlerLeft],
+      [unhostedNote, handlerRight, handlerLeft],
+      [handlerLeft, unhostedNote, handlerRight],
+      [handlerRight, handlerLeft, unhostedNote],
+    ];
+
+    for (const perm of permutations) {
+      const boundsMap = new Map<string, any>([
+        ['Host_Left', hostLeft],
+        ['Host_Right', hostRight],
+      ]);
+      const shapes: any[] = [];
+      layoutDisconnectedElements(
+        perm,
+        { minX: 100, maxX: 700, maxY: 200 },
+        { childScopeResults: new Map(), boundsMap, shapes, associations }
+      );
+      expect(shapes.map((s) => s.element.id)).toEqual(['H_Left', 'H_Right', 'Note_Unhosted']);
+    }
+  });
 });

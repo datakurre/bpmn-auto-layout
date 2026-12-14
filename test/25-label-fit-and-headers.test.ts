@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { BpmnBuilder, layoutProcess, layoutProcessWithDiagnostics } from '../src/index';
+import {
+  BpmnBuilder,
+  LayoutEngine,
+  layoutProcess,
+  layoutProcessWithDiagnostics,
+} from '../src/index';
 import { layoutPathLabel, type PlacedEdge } from '../src/graph/label-layout';
 import type { Bounds } from '../src/types';
 import { scoreDiagram } from '../src/layout-metrics';
@@ -38,6 +43,13 @@ describe('text-fit helpers', () => {
     expect(length % 10).toBe(0);
     expect(countWrappedLines(name, length)).toBeLessThanOrEqual(2);
     expect(countWrappedLines(name, length - 10)).toBeGreaterThan(2);
+
+    // Multi-paragraph headers (>= 2 explicit newlines) must terminate once no
+    // paragraph wraps further rather than looping forever.
+    const threeLineLength = computeHeaderLabelLength('Line 1\nLine 2\nLine 3');
+    expect(threeLineLength).toBeGreaterThan(0);
+    expect(threeLineLength % 10).toBe(0);
+    expect(countWrappedLines('Line 1\nLine 2\nLine 3', threeLineLength)).toBe(3);
   });
 
   it('keeps the default box for unlabeled, short and non-activity nodes', () => {
@@ -201,15 +213,18 @@ describe('Long labels in collaborations with lanes', () => {
       )
       .addLane('Lane_Second', ['T2', 'E1'], 'Committee');
 
-    const xml = await layoutProcess(await builder.toXml());
+    const { xml, warnings } = await layoutProcessWithDiagnostics(await builder.toXml());
+    expect(warnings.filter((w) => w.code === 'CONTAINER_OVERFLOW')).toEqual([]);
     const score = await scoreDiagram(xml);
     expect(score.isValid).toBe(true);
 
     const { shapes } = await readLaidOutShapes(xml);
     const lane2 = shapes.get('Lane_Second')!;
     const t2 = shapes.get('T2')!;
+    const e1 = shapes.get('E1')!;
     expect(t2.y).toBeGreaterThanOrEqual(lane2.y + 20);
     expect(t2.y + t2.height).toBeLessThanOrEqual(lane2.y + lane2.height - 20);
+    expect(e1.x + e1.width).toBeLessThanOrEqual(lane2.x + lane2.width);
 
     const t2CenterY = t2.y + t2.height / 2;
     const f3Match = xml.match(
@@ -291,6 +306,32 @@ describe('Long labels in collaborations with lanes', () => {
     );
     expect(sizes.size).toBeGreaterThan(1);
     expect(measureLabelFit(layout).overflowingTasks).toEqual([]);
+  });
+
+  it('does not leak resolved activityDimensions across calls on a reused LayoutEngine instance', async () => {
+    const engine = new LayoutEngine({ fitActivityLabels: true });
+
+    const longBuilder = new BpmnBuilder('Proc_LongLabels');
+    longBuilder
+      .addStartEvent('S_Long')
+      .addTask('T_Long', LONG_TASK)
+      .addEndEvent('E_Long')
+      .addSequenceFlow('F_L1', 'S_Long', 'T_Long')
+      .addSequenceFlow('F_L2', 'T_Long', 'E_Long');
+
+    const shortBuilder = new BpmnBuilder('Proc_ShortLabels');
+    shortBuilder
+      .addStartEvent('S_Short')
+      .addTask('T_Short', 'Go')
+      .addEndEvent('E_Short')
+      .addSequenceFlow('F_S1', 'S_Short', 'T_Short')
+      .addSequenceFlow('F_S2', 'T_Short', 'E_Short');
+
+    const longLayout = await readLaidOutShapes(await engine.layout(await longBuilder.toXml()));
+    const shortLayout = await readLaidOutShapes(await engine.layout(await shortBuilder.toXml()));
+
+    expect(longLayout.shapes.get('T_Long')!.width).toBeGreaterThan(100);
+    expect(shortLayout.shapes.get('T_Short')).toMatchObject({ width: 100, height: 80 });
   });
 
   it('reports what does not fit when a diagram keeps its own cramped shapes', () => {

@@ -44,13 +44,15 @@ function buildNodeToLaneMap(
   shapes: Array<{ element: any; bounds: Bounds }>
 ): Map<string, string> {
   const nodeToLane = new Map<string, string>();
+  const elementById = new Map<string, any>(shapes.map((s) => [s.element.id, s.element]));
 
   for (const lane of rawLanes) {
     const refs = lane.flowNodeRef || [];
     for (const ref of refs) {
       const refId = ref.id || ref;
       nodeToLane.set(refId, lane.id);
-      assignDescendantLanes(ref, lane.id, nodeToLane);
+      const targetEl = typeof ref === 'string' ? elementById.get(refId) : ref;
+      assignDescendantLanes(targetEl, lane.id, nodeToLane);
     }
   }
 

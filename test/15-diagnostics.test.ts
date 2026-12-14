@@ -281,4 +281,57 @@ describe('Issue #83: Layout Diagnostics & Warnings', () => {
     ).toBe(true);
     expect(warnings.some((w) => w.elementId === 'BE_Attached')).toBe(false);
   });
+
+  it('collects CONTAINER_OVERFLOW for Participant pools and string flowNodeRef lane children', () => {
+    const warnings: LayoutWarning[] = [];
+    const mockPlane = {
+      planeElement: [
+        {
+          $type: 'bpmndi:BPMNShape',
+          bpmnElement: {
+            id: 'Pool_Overflow',
+            $type: 'bpmn:Participant',
+            processRef: { flowElements: [{ id: 'Task_OutsidePool' }] },
+          },
+          bounds: { x: 100, y: 100, width: 300, height: 120 },
+        },
+        {
+          $type: 'bpmndi:BPMNShape',
+          bpmnElement: { id: 'Task_OutsidePool', $type: 'bpmn:Task' },
+          bounds: { x: 350, y: 120, width: 100, height: 80 },
+        },
+        {
+          $type: 'bpmndi:BPMNShape',
+          bpmnElement: {
+            id: 'Pool_BlackBox',
+            $type: 'bpmn:Participant',
+          },
+          bounds: { x: 100, y: 260, width: 300, height: 60 },
+        },
+        {
+          $type: 'bpmndi:BPMNShape',
+          bpmnElement: {
+            id: 'Lane_StringRef',
+            $type: 'bpmn:Lane',
+            flowNodeRef: ['Task_OutsideLane'],
+          },
+          bounds: { x: 100, y: 350, width: 300, height: 120 },
+        },
+        {
+          $type: 'bpmndi:BPMNShape',
+          bpmnElement: { id: 'Task_OutsideLane', $type: 'bpmn:Task' },
+          bounds: { x: 350, y: 370, width: 100, height: 80 },
+        },
+      ],
+    };
+
+    collectPlaneDiagnostics(mockPlane, warnings);
+    expect(
+      warnings.some((w) => w.code === 'CONTAINER_OVERFLOW' && w.elementId === 'Pool_Overflow')
+    ).toBe(true);
+    expect(
+      warnings.some((w) => w.code === 'CONTAINER_OVERFLOW' && w.elementId === 'Lane_StringRef')
+    ).toBe(true);
+    expect(warnings.some((w) => w.elementId === 'Pool_BlackBox')).toBe(false);
+  });
 });

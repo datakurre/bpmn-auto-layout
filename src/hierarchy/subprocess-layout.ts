@@ -24,6 +24,7 @@ import {
   type GatewayIncomingFlowInfo,
 } from '../graph/gateway-router';
 import { insertDummyNodes } from '../graph/dummy-nodes';
+import { maxOf } from '../utils';
 import {
   SUBPROCESS_MIN_WIDTH,
   SUBPROCESS_MIN_HEIGHT,
@@ -813,17 +814,11 @@ function assignCoordinatesWithCustomDimensions(
   ranks: Map<string, number>,
   ctx: LayoutContext
 ): Map<string, Bounds> {
-  for (const node of graph.getNodes()) {
-    if (ctx.subDimensions.has(node.id)) {
-      const dim = ctx.subDimensions.get(node.id)!;
-      node.data.customWidth = dim.width;
-      node.data.customHeight = dim.height;
-    }
-  }
   return assignCoordinates(graph, ranks, {
     ...ctx.options,
     feedbackEdges: ctx.feedbackEdges,
     nodeToLane: ctx.nodeToLane,
+    nodeDimensions: ctx.subDimensions,
   });
 }
 
@@ -971,7 +966,7 @@ function clearMergeCorridorObstacles(graph: DirectedGraph, ranks: Map<string, nu
 }
 
 function alignScopeEndEvents(graph: DirectedGraph, ranks: Map<string, number>): void {
-  const maxRank = Math.max(0, ...ranks.values());
+  const maxRank = maxOf(ranks.values(), 0);
   for (const node of graph.getNodes()) {
     if (node.data?.$type === 'bpmn:EndEvent' && graph.outEdges(node.id).length === 0) {
       ranks.set(node.id, maxRank);

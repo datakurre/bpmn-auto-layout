@@ -76,4 +76,28 @@ describe('Issue #97: nested subprocess re-layout caching', () => {
 
     expect(second).toBe(first);
   });
+
+  it('does not mutate customWidth or customHeight onto subprocess moddle objects', () => {
+    const builder = new BpmnBuilder('Process_NoAstMutation');
+    builder
+      .addStartEvent('Start_1')
+      .addSubProcess('Sub_1', 'Inner Work', (sub) => {
+        sub
+          .addStartEvent('Sub_Start')
+          .addTask('Sub_Task', 'Work')
+          .addEndEvent('Sub_End')
+          .addSequenceFlow('Sub_F1', 'Sub_Start', 'Sub_Task')
+          .addSequenceFlow('Sub_F2', 'Sub_Task', 'Sub_End');
+      })
+      .addEndEvent('End_1')
+      .addSequenceFlow('F1', 'Start_1', 'Sub_1')
+      .addSequenceFlow('F2', 'Sub_1', 'End_1');
+
+    const process = builder.getProcess();
+    const subProc = process.flowElements.find((el: any) => el.id === 'Sub_1');
+    layoutScope(process);
+
+    expect('customWidth' in subProc).toBe(false);
+    expect('customHeight' in subProc).toBe(false);
+  });
 });

@@ -9,6 +9,7 @@
 import { getElementDimensions } from '../di-constants';
 import { estimateTextAnnotationDimensions } from '../graph/label-layout';
 import type { Bounds, ElementDimension, Point } from '../types';
+import { maxOf, minOf } from '../utils';
 import { getRefId } from './subprocess-layout';
 
 export function getArtifactDimensions(artifact: any): ElementDimension {
@@ -326,10 +327,10 @@ function computeRightwardMidY(p1: Point, targetY: number, obstacles: Bounds[]): 
     return Math.round((p1.y + targetY) / 2);
   }
   if (isAbove) {
-    const firstTop = Math.min(...blockers.map((b) => b.y));
+    const firstTop = minOf(blockers.map((b) => b.y));
     return Math.round((p1.y + firstTop) / 2);
   }
-  const lastBottom = Math.max(...blockers.map((b) => b.y + b.height));
+  const lastBottom = maxOf(blockers.map((b) => b.y + b.height));
   return Math.round((lastBottom + p1.y) / 2);
 }
 
@@ -404,10 +405,10 @@ function routeVerticalDetour(
       Math.max(startY, obs.y) < Math.min(endY, obs.y + obs.height)
   );
 
-  const maxRight = Math.max(...blockers.map((b) => b.x + b.width));
-  const minLeft = Math.min(...blockers.map((b) => b.x));
-  const firstTop = Math.min(...blockers.map((b) => b.y));
-  const lastBottom = Math.max(...blockers.map((b) => b.y + b.height));
+  const maxRight = maxOf(blockers.map((b) => b.x + b.width));
+  const minLeft = minOf(blockers.map((b) => b.x));
+  const firstTop = minOf(blockers.map((b) => b.y));
+  const lastBottom = maxOf(blockers.map((b) => b.y + b.height));
 
   const stepDownY = Math.round((startY + firstTop) / 2);
   const stepUpY = Math.round((lastBottom + endY) / 2);

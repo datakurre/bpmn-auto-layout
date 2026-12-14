@@ -2,6 +2,8 @@
  * Deterministic directed graph model used during Sugiyama layering and coordinate
  * assignment. Tracks `sequence`, boundary `attach`, and virtual `dummy` edges.
  */
+import { compareStrings } from '../utils';
+
 export type EdgeKind = 'sequence' | 'attach' | 'dummy';
 
 export interface GraphNode {
@@ -75,7 +77,7 @@ export class DirectedGraph {
       if (oA !== oB) {
         return oA - oB;
       }
-      return a.id.localeCompare(b.id);
+      return compareStrings(a.id, b.id);
     });
   }
 
@@ -85,7 +87,7 @@ export class DirectedGraph {
       if (a.order !== b.order) {
         return a.order! - b.order!;
       }
-      return a.id.localeCompare(b.id);
+      return compareStrings(a.id, b.id);
     });
   }
 
@@ -95,7 +97,7 @@ export class DirectedGraph {
       if (a.order !== b.order) {
         return a.order! - b.order!;
       }
-      return a.id.localeCompare(b.id);
+      return compareStrings(a.id, b.id);
     });
   }
 
@@ -105,7 +107,7 @@ export class DirectedGraph {
       if (a.order !== b.order) {
         return a.order! - b.order!;
       }
-      return a.id.localeCompare(b.id);
+      return compareStrings(a.id, b.id);
     });
   }
 }

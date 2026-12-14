@@ -624,4 +624,45 @@ describe('Iteration 7: Swimlanes (Pools & Lanes)', () => {
     expect(result.lanes[1].bounds.height).toBeGreaterThanOrEqual(120);
     expect(result.lanes[2].bounds.height).toBe(120);
   });
+
+  it('resolves subprocess descendants when lane.flowNodeRef contains string IDs', () => {
+    const subChild = { id: 'Sub_Child', $type: 'bpmn:Task' };
+    const subEl = { id: 'Sub_1', $type: 'bpmn:SubProcess', flowElements: [subChild] };
+    const process = {
+      laneSets: [
+        {
+          lanes: [
+            {
+              id: 'Lane_1',
+              name: 'Very tall lane header that expands lane height well past default',
+              flowNodeRef: ['T1'],
+            },
+            { id: 'Lane_2', name: 'Second', flowNodeRef: ['Sub_1'] },
+          ],
+        },
+      ],
+    };
+    const shapes = [
+      {
+        element: { id: 'T1', $type: 'bpmn:Task' },
+        bounds: { x: 180, y: 105, width: 100, height: 80 },
+      },
+      { element: subEl, bounds: { x: 180, y: 210, width: 240, height: 140 } },
+      { element: subChild, bounds: { x: 220, y: 245, width: 100, height: 80 } },
+    ];
+
+    const origSubY = shapes[1].bounds.y;
+    const origChildY = shapes[2].bounds.y;
+    const result = layoutProcessLanes(process, shapes, {
+      startX: 100,
+      startY: 80,
+      totalWidth: 500,
+    });
+
+    expect(result.shifted).toBe(true);
+    const subDelta = shapes[1].bounds.y - origSubY;
+    const childDelta = shapes[2].bounds.y - origChildY;
+    expect(subDelta).toBeGreaterThan(0);
+    expect(childDelta).toBe(subDelta);
+  });
 });

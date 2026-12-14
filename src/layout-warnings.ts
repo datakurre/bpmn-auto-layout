@@ -61,15 +61,23 @@ function checkShapeOverlaps(flowShapes: any[], warnings: LayoutWarning[]): void 
   }
 }
 
+function getContainerChildren(el: any): any[] {
+  if (el?.$type === 'bpmn:Participant') {
+    return el.processRef?.flowElements || [];
+  }
+  return el?.flowElements || el?.flowNodeRef || [];
+}
+
 function checkContainerEnclosure(
   containers: any[],
   shapesMap: Map<string, any>,
   warnings: LayoutWarning[]
 ): void {
   for (const c of containers) {
-    const children = c.bpmnElement?.flowElements || c.bpmnElement?.flowNodeRef || [];
+    const children = getContainerChildren(c.bpmnElement);
     for (const child of children) {
-      const childShape = shapesMap.get(child.id);
+      const childId = child?.id || child;
+      const childShape = shapesMap.get(childId);
       if (!childShape?.bounds) {
         continue;
       }
@@ -84,7 +92,7 @@ function checkContainerEnclosure(
         addWarning(warnings, {
           code: 'CONTAINER_OVERFLOW',
           elementId: c.bpmnElement?.id,
-          message: `Container "${c.bpmnElement?.id}" does not enclose child element "${child.id}"`,
+          message: `Container "${c.bpmnElement?.id}" does not enclose child element "${childId}"`,
         });
       }
     }

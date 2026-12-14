@@ -19,11 +19,13 @@ import {
 } from '../di-constants';
 import { alignMergeNodeTrack } from './dummy-nodes';
 import { computeNodeDimensions } from './text-fit';
+import { compareStrings, maxOf } from '../utils';
 import type { AutoLayoutOptions, Bounds, ElementDimension } from '../types';
 
 export interface CoordinateOptions extends AutoLayoutOptions {
   feedbackEdges?: Set<string>;
   nodeToLane?: Map<string, number>;
+  nodeDimensions?: Map<string, ElementDimension>;
 }
 
 interface TrackContext {
@@ -36,6 +38,7 @@ interface TrackContext {
 interface NodeSizingConfig {
   fitActivityLabels?: boolean;
   activityDimensions?: ElementDimension;
+  nodeDimensions?: Map<string, ElementDimension>;
 }
 
 interface ColConfig {
@@ -45,6 +48,7 @@ interface ColConfig {
   widthBudget?: number;
   fitActivityLabels?: boolean;
   activityDimensions?: ElementDimension;
+  nodeDimensions?: Map<string, ElementDimension>;
 }
 
 /**
@@ -59,6 +63,11 @@ export function assignCoordinates(
   const gridSpacing = options?.gridSpacing ?? DEFAULT_GRID_SPACING;
   const hasLanes = Boolean(options?.nodeToLane && options.nodeToLane.size > 0);
   const startX = hasLanes ? GRID_START_X_WITH_LANES : GRID_START_X;
+  const sizing: NodeSizingConfig = {
+    fitActivityLabels: options?.fitActivityLabels,
+    activityDimensions: options?.activityDimensions,
+    nodeDimensions: options?.nodeDimensions,
+  };
 
   const { rankGroups, maxRank } = groupNodesByRank(nodes, ranks);
   const { colWidths, colX, rankRows } = computeColumnPositions(graph, rankGroups, {
@@ -66,8 +75,7 @@ export function assignCoordinates(
     startX,
     gridSpacing,
     widthBudget: hasLanes ? undefined : options?.widthBudget,
-    fitActivityLabels: options?.fitActivityLabels,
-    activityDimensions: options?.activityDimensions,
+    ...sizing,
   });
 
   const tracks = hasLanes
@@ -80,8 +88,7 @@ export function assignCoordinates(
     ranks,
     rankRows,
     graph,
-    fitActivityLabels: options?.fitActivityLabels,
-    activityDimensions: options?.activityDimensions,
+    ...sizing,
   });
 }
 
@@ -89,7 +96,7 @@ function groupNodesByRank(
   nodes: Array<{ id: string }>,
   ranks: Map<string, number>
 ): { rankGroups: Map<number, string[]>; maxRank: number } {
-  const maxRank = Math.max(0, ...ranks.values());
+  const maxRank = maxOf(ranks.values(), 0);
   const rankGroups = new Map<number, string[]>();
   for (let r = 0; r <= maxRank; r++) {
     rankGroups.set(r, []);
@@ -109,6 +116,7 @@ interface ColInfo {
   graph?: DirectedGraph;
   fitActivityLabels?: boolean;
   activityDimensions?: ElementDimension;
+  nodeDimensions?: Map<string, ElementDimension>;
 }
 
 interface TrackExtent {
@@ -123,9 +131,16 @@ interface TrackYContext {
   rowOffsets: Map<number, number>;
 }
 
-function getNodeDimensions(node: { data?: any }, sizing: NodeSizingConfig): ElementDimension {
+function getNodeDimensions(
+  node: { id: string; data?: any },
+  sizing: NodeSizingConfig
+): ElementDimension {
   if (node.data?.isDummy) {
     return { width: 0, height: 0 };
+  }
+  const customDim = sizing.nodeDimensions?.get(node.id);
+  if (customDim) {
+    return customDim;
   }
   if (!sizing.fitActivityLabels) {
     return getElementDimensions(node.data?.$type);
@@ -145,7 +160,7 @@ function collectTrackExtents(ctx: TrackYContext): Map<number, TrackExtent> {
     const track = baseTrack + rowOffset;
 
     const dim = getNodeDimensions(node, ctx.colInfo);
-    const h = node.data?.customHeight ?? dim.height;
+    const h = dim.height;
     const hasBottomBoundary = Boolean(
       graph && graph.outEdges(node.id).some((e) => isAttachEdge(e))
     );
@@ -174,6 +189,9 @@ function computeTrackYPositions(ctx: TrackYContext): Map<number, number> {
   const extents = collectTrackExtents(ctx);
   const sortedTracks = Array.from(extents.keys()).sort((a, b) => a - b);
   const trackYMap = new Map<number, number>();
+  if (sortedTracks.length === 0) {
+    return trackYMap;
+  }
 
   const baseIdx = Math.max(
     0,
@@ -222,11 +240,11 @@ function computeRowTrackOffsets(
     rowMaxTrack.set(row, Math.max(rowMaxTrack.get(row) ?? track, track));
   }
 
-  const maxRow = Math.max(0, ...Array.from(colInfo.rankRows.values()));
+  const maxRow = maxOf(colInfo.rankRows.values(), 0);
   rowOffsets.set(0, 0);
   for (let r = 1; r <= maxRow; r++) {
-    const prevMax = rowMaxTrack.get(r - 1)!;
-    const currMin = rowMinTrack.get(r)!;
+    const prevMax = rowMaxTrack.get(r - 1) ?? 0;
+    const currMin = rowMinTrack.get(r) ?? 0;
     const prevOffset = rowOffsets.get(r - 1)!;
     const offset = prevOffset + (prevMax - currMin) + 2.0;
     rowOffsets.set(r, offset);
@@ -247,8 +265,8 @@ function computeFinalBounds(
     const rank = colInfo.ranks.get(node.id) || 0;
     const row = colInfo.rankRows.get(rank) || 0;
     const dim = getNodeDimensions(node, colInfo);
-    const w = node.data?.customWidth ?? dim.width;
-    const h = node.data?.customHeight ?? dim.height;
+    const w = dim.width;
+    const h = dim.height;
     const colWidth = colInfo.colWidths.get(rank)!;
     const x = colInfo.colX.get(rank)! + (colWidth - w) / 2;
 
@@ -280,8 +298,7 @@ function computeColumnPositions(
     for (const id of nodeIds) {
       const node = graph.getNode(id)!;
       const dim = getNodeDimensions(node, config);
-      const w = node.data?.customWidth ?? dim.width;
-      maxWidth = Math.max(maxWidth, w);
+      maxWidth = Math.max(maxWidth, dim.width);
     }
     colWidths.set(r, Math.max(MIN_COLUMN_WIDTH, maxWidth));
   }
@@ -315,7 +332,7 @@ function computeFlatTracks(
   feedbackEdges?: Set<string>
 ): Map<string, number> {
   const tracks = new Map<string, number>();
-  const maxRank = Math.max(...ranks.values(), 0);
+  const maxRank = maxOf(ranks.values(), 0);
   const ctx: TrackContext = { tracks, graph, feedbackEdges };
 
   for (let r = 0; r <= maxRank; r++) {
@@ -410,8 +427,8 @@ function computeLaneAwareTracks(
 ): Map<string, number> {
   const nodeToLane = options.nodeToLane!;
   const feedbackEdges = options.feedbackEdges;
-  const maxLane = Math.max(0, ...Array.from(nodeToLane.values()));
-  const maxRank = Math.max(...ranks.values(), 0);
+  const maxLane = maxOf(nodeToLane.values(), 0);
+  const maxRank = maxOf(ranks.values(), 0);
   const laneTrackCounts = new Map<number, number>();
   const localTracks = new Map<string, number>();
 
@@ -612,10 +629,15 @@ function resolveRankCollisions(
     if (oA !== oB) {
       return oA - oB;
     }
-    // Real BPMN nodes take priority over virtual dummy routing nodes: when tracks
-    // and orders tie, dummies sort last so they are pushed to higher track
-    // numbers (downward in Y) rather than displacing a real node.
-    return Number(b.data?.isDummy) - Number(a.data?.isDummy);
+    // Virtual dummy corridor nodes sort before real nodes when tracks and
+    // orders tie in the forward pass so reserved multi-rank corridors keep
+    // their straight track (sweepRankDummyBarycenter independently prevents
+    // dummies from moving onto a real node's track during barycenter sweeps).
+    const dummyDiff = Number(Boolean(b.data?.isDummy)) - Number(Boolean(a.data?.isDummy));
+    if (dummyDiff !== 0) {
+      return dummyDiff;
+    }
+    return compareStrings(a.id, b.id);
   });
 
   for (let i = 1; i < regularNodes.length; i++) {

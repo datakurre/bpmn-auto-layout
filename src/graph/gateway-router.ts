@@ -7,6 +7,7 @@
  * onto reversed `right` / `bottom` gateway ports.
  */
 import type { Bounds, Point } from '../types';
+import { maxOf, minOf } from '../utils';
 import { routeOrthogonalEdge } from './orthogonal-router';
 import {
   type AxisSpan,
@@ -226,8 +227,8 @@ export function findClearStepX(
     return baseStepX;
   }
   const blockers = obstacles.filter((b) => verticalSegmentHitsBox(baseStepX, span, b));
-  const minObstacleX = Math.min(...blockers.map((b) => b.x));
-  const maxObstacleX = Math.max(...blockers.map((b) => b.x + b.width));
+  const minObstacleX = minOf(blockers.map((b) => b.x));
+  const maxObstacleX = maxOf(blockers.map((b) => b.x + b.width));
 
   const leftCandidate = minObstacleX - 20;
   if (leftCandidate > exitX && isVerticalCorridorClear(leftCandidate, span, obstacles)) {

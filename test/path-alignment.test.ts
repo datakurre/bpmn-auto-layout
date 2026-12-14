@@ -9,6 +9,7 @@ import {
 import { layoutScope, routeScope } from '../src/hierarchy/subprocess-layout';
 import { boxesOverlap } from '../src/layout-metrics';
 import { BpmnBuilder } from '../src/bpmn-builder';
+import { layoutProcess } from '../src/index';
 
 function buildOrderFulfillmentProcess(): any {
   const builder = new BpmnBuilder('Proc_Order');
@@ -191,6 +192,7 @@ describe('path-alignment unit tests', () => {
           ],
         },
         collaboration: {
+          participants: [{ processRef: 'Proc1' }, { processRef: 'Proc2' }],
           messageFlows: [
             { sourceRef: 'A', targetRef: 'B' },
             { sourceRef: 'Missing1', targetRef: 'Missing2' },
@@ -258,6 +260,7 @@ describe('path-alignment unit tests', () => {
       const ctx: any = {
         definitions: { rootElements: [proc1, proc2] },
         collaboration: {
+          participants: [{ processRef: 'Proc1' }, { processRef: 'Proc2' }],
           messageFlows: [{ sourceRef: 'T1', targetRef: 'T2' }],
         },
         allShapesMap: shapesMap,
@@ -311,6 +314,7 @@ describe('path-alignment unit tests', () => {
       const ctx: any = {
         definitions: { rootElements: [proc1, proc2] },
         collaboration: {
+          participants: [{ processRef: 'Proc1' }, { processRef: 'Proc2' }],
           messageFlows: [{ sourceRef: 'A1', targetRef: 'B1' }],
         },
         allShapesMap: shapesMap,
@@ -369,6 +373,7 @@ describe('path-alignment unit tests', () => {
       const ctx: any = {
         definitions: { rootElements: [proc1, proc2] },
         collaboration: {
+          participants: [{ processRef: 'Proc1' }, { processRef: 'Proc2' }],
           messageFlows: [{ sourceRef: 'A1', targetRef: 'Sub1' }],
         },
         allShapesMap: shapesMap,
@@ -404,6 +409,7 @@ describe('path-alignment unit tests', () => {
       const ctx: any = {
         definitions: { rootElements: [proc1, proc2] },
         collaboration: {
+          participants: [{ processRef: 'Proc1' }, { processRef: 'Proc2' }],
           messageFlows: [{ sourceRef: 'S1', targetRef: 'R1' }],
         },
         allShapesMap: shapesMap,
@@ -449,6 +455,7 @@ describe('path-alignment unit tests', () => {
       const ctx: any = {
         definitions: { rootElements: [pEmpty, p1, p2] },
         collaboration: {
+          participants: [{ processRef: 'PEmpty' }, { processRef: 'P1' }, { processRef: 'P2' }],
           messageFlows: [{ sourceRef: 'S1', targetRef: 'R1' }],
         },
         allShapesMap: shapesMap,
@@ -488,6 +495,7 @@ describe('path-alignment unit tests', () => {
       const ctx: any = {
         definitions: { rootElements: [proc1, proc2] },
         collaboration: {
+          participants: [{ processRef: 'P1' }, { processRef: 'P2' }],
           messageFlows: [
             {
               $type: 'bpmn:MessageFlow',
@@ -538,6 +546,7 @@ describe('path-alignment unit tests', () => {
       const ctx: any = {
         definitions: { rootElements: [proc1, proc2] },
         collaboration: {
+          participants: [{ processRef: 'P1' }, { processRef: 'P2' }],
           messageFlows: [
             {
               $type: 'bpmn:MessageFlow',
@@ -597,6 +606,7 @@ describe('path-alignment unit tests', () => {
       const ctx: any = {
         definitions: { rootElements: [proc1, proc2] },
         collaboration: {
+          participants: [{ processRef: 'P1' }, { processRef: 'P2' }],
           messageFlows: [
             {
               $type: 'bpmn:MessageFlow',
@@ -632,6 +642,7 @@ describe('path-alignment unit tests', () => {
       const ctx: any = {
         definitions: { rootElements: [proc1, proc2] },
         collaboration: {
+          participants: [{ processRef: 'P1' }, { processRef: 'P2' }],
           messageFlows: [
             {
               $type: 'bpmn:MessageFlow',
@@ -1112,6 +1123,249 @@ describe('path-alignment unit tests', () => {
       };
       alignVerticallyStackedPaths(ctx);
       expect(shapeT1.bounds.x).toBe(100);
+    });
+
+    it('shifts nested subprocess children during collaboration intra-process alignment', () => {
+      const subChild = { id: 'T_Nested', $type: 'bpmn:Task' };
+      const subNote = { id: 'Note_Nested', $type: 'bpmn:TextAnnotation', text: 'Note' };
+      const subProc = {
+        id: 'Sub_Branch',
+        $type: 'bpmn:SubProcess',
+        flowElements: [subChild],
+        artifacts: [subNote],
+      };
+      const proc = {
+        id: 'P_Collab',
+        $type: 'bpmn:Process',
+        flowElements: [
+          { id: 'GW_Split', $type: 'bpmn:ExclusiveGateway' },
+          { id: 'GW_Join', $type: 'bpmn:ExclusiveGateway' },
+          subProc,
+          { id: 'Obs', $type: 'bpmn:Task' },
+          { id: 'Col2', $type: 'bpmn:Task' },
+          { id: 'F_Join', $type: 'bpmn:SequenceFlow', sourceRef: 'GW_Split', targetRef: 'GW_Join' },
+          {
+            id: 'F_Branch',
+            $type: 'bpmn:SequenceFlow',
+            sourceRef: 'GW_Split',
+            targetRef: 'Sub_Branch',
+          },
+          { id: 'F_Other', $type: 'bpmn:SequenceFlow', sourceRef: 'Col2', targetRef: 'GW_Join' },
+        ],
+      };
+      const shapes = [
+        { element: { id: 'GW_Split' }, bounds: { x: 200, y: 100, width: 50, height: 50 } },
+        { element: { id: 'GW_Join' }, bounds: { x: 700, y: 300, width: 50, height: 50 } },
+        { element: { id: 'Sub_Branch' }, bounds: { x: 200, y: 10, width: 160, height: 80 } },
+        { element: { id: 'T_Nested' }, bounds: { x: 220, y: 20, width: 100, height: 60 } },
+        { element: { id: 'Note_Nested' }, bounds: { x: 330, y: 20, width: 20, height: 20 } },
+        { element: { id: 'Obs' }, bounds: { x: 180, y: 200, width: 100, height: 80 } },
+        { element: { id: 'Col2' }, bounds: { x: 360, y: 200, width: 100, height: 80 } },
+      ];
+      const allShapesMap = new Map<string, any>();
+      for (const s of shapes) {
+        allShapesMap.set(s.element.id, s.bounds);
+      }
+
+      alignVerticallyStackedPaths({
+        definitions: { rootElements: [proc] },
+        collaboration: {
+          participants: [{ processRef: 'P_Collab' }],
+          messageFlows: [],
+        },
+        allShapes: shapes,
+        allShapesMap,
+      });
+
+      // deltaX = 360 - 200 = 160; subprocess and its nested descendants all move together.
+      expect(allShapesMap.get('Sub_Branch')?.x).toBe(360);
+      expect(allShapesMap.get('T_Nested')?.x).toBe(380);
+      expect(allShapesMap.get('Note_Nested')?.x).toBe(490);
+    });
+
+    it('aligns bpmn:AdHocSubProcess nodes, children, and boundary events in collaborations', () => {
+      const beInAdHoc = {
+        id: 'BE_AdHoc',
+        $type: 'bpmn:BoundaryEvent',
+        attachedToRef: 'T_AdHocInner',
+      };
+      const adHoc = {
+        id: 'AdHoc_1',
+        $type: 'bpmn:AdHocSubProcess',
+        flowElements: [{ id: 'T_AdHocInner', $type: 'bpmn:Task' }, beInAdHoc],
+      };
+      const proc1 = {
+        id: 'P_AdHoc1',
+        $type: 'bpmn:Process',
+        flowElements: [{ id: 'T_Send', $type: 'bpmn:Task' }],
+      };
+      const proc2 = {
+        id: 'P_AdHoc2',
+        $type: 'bpmn:Process',
+        flowElements: [adHoc],
+      };
+
+      const shapesMap = new Map([
+        ['T_Send', { x: 400, y: 100, width: 100, height: 80 }],
+        ['AdHoc_1', { x: 100, y: 300, width: 200, height: 160 }],
+        ['T_AdHocInner', { x: 130, y: 330, width: 100, height: 80 }],
+        ['BE_AdHoc', { x: 162, y: 392, width: 36, height: 36 }],
+      ]);
+
+      alignCollaborationPaths({
+        definitions: { rootElements: [proc1, proc2] },
+        collaboration: {
+          participants: [{ processRef: 'P_AdHoc1' }, { processRef: 'P_AdHoc2' }],
+          messageFlows: [{ id: 'MF_AdHoc', sourceRef: 'T_Send', targetRef: 'AdHoc_1' }],
+        },
+        allShapesMap: shapesMap,
+        allShapes: [],
+      });
+
+      // T_Send center 450, AdHoc_1 center 200 -> delta = 250
+      expect(shapesMap.get('AdHoc_1')?.x).toBe(350);
+      expect(shapesMap.get('T_AdHocInner')?.x).toBe(380);
+      expect(shapesMap.get('BE_AdHoc')?.x).toBe(412);
+
+      // Also verify message flow targeting a boundary event inside an AdHocSubProcess
+      const shapesMap2 = new Map([
+        ['T_Send', { x: 400, y: 100, width: 100, height: 80 }],
+        ['T_AdHocInner', { x: 100, y: 330, width: 100, height: 80 }],
+        ['BE_AdHoc', { x: 132, y: 392, width: 36, height: 36 }],
+      ]);
+      alignCollaborationPaths({
+        definitions: { rootElements: [proc1, proc2] },
+        collaboration: {
+          participants: [{ processRef: 'P_AdHoc1' }, { processRef: 'P_AdHoc2' }],
+          messageFlows: [{ id: 'MF_AdHocBE', sourceRef: 'T_Send', targetRef: 'BE_AdHoc' }],
+        },
+        allShapesMap: shapesMap2,
+        allShapes: [],
+      });
+      expect(shapesMap2.get('T_AdHocInner')?.x).toBe(400);
+      expect(shapesMap2.get('BE_AdHoc')?.x).toBe(432);
+    });
+
+    it('shifts connected artifacts alongside their host in collaboration and intra-process alignment', () => {
+      const proc1 = {
+        id: 'P_Art1',
+        $type: 'bpmn:Process',
+        flowElements: [{ id: 'T_Sender', $type: 'bpmn:Task' }],
+      };
+      const proc2 = {
+        id: 'P_Art2',
+        $type: 'bpmn:Process',
+        flowElements: [
+          { id: 'T_Recv', $type: 'bpmn:Task' },
+          { id: 'Data_Ref', $type: 'bpmn:DataObjectReference' },
+        ],
+        artifacts: [
+          { id: 'Note_1', $type: 'bpmn:TextAnnotation', text: 'Attached note' },
+          { id: 'Assoc_Note', $type: 'bpmn:Association', sourceRef: 'T_Recv', targetRef: 'Note_1' },
+          {
+            id: 'Assoc_Data',
+            $type: 'bpmn:Association',
+            sourceRef: 'Data_Ref',
+            targetRef: 'T_Recv',
+          },
+        ],
+      };
+
+      const shapesMap = new Map([
+        ['T_Sender', { x: 300, y: 100, width: 100, height: 80 }],
+        ['T_Recv', { x: 100, y: 300, width: 100, height: 80 }],
+        ['Data_Ref', { x: 132, y: 230, width: 36, height: 50 }],
+        ['Note_1', { x: 100, y: 400, width: 100, height: 30 }],
+      ]);
+
+      alignCollaborationPaths({
+        definitions: { rootElements: [proc1, proc2] },
+        collaboration: {
+          participants: [{ processRef: 'P_Art1' }, { processRef: 'P_Art2' }],
+          messageFlows: [{ id: 'MF_Art', sourceRef: 'T_Sender', targetRef: 'T_Recv' }],
+        },
+        allShapesMap: shapesMap,
+        allShapes: [],
+      });
+
+      // delta = 200: host and both connected artifacts move together
+      expect(shapesMap.get('T_Recv')?.x).toBe(300);
+      expect(shapesMap.get('Data_Ref')?.x).toBe(332);
+      expect(shapesMap.get('Note_1')?.x).toBe(300);
+
+      // Intra-process alignment also shifts connected artifacts of non-join subtree nodes
+      const intraProc = {
+        id: 'P_IntraArt',
+        $type: 'bpmn:Process',
+        flowElements: [
+          { id: 'GW_S', $type: 'bpmn:ExclusiveGateway' },
+          { id: 'GW_J', $type: 'bpmn:ExclusiveGateway' },
+          { id: 'T_Branch', $type: 'bpmn:Task' },
+          { id: 'Obs_I', $type: 'bpmn:Task' },
+          { id: 'Col_I', $type: 'bpmn:Task' },
+          { id: 'F1', $type: 'bpmn:SequenceFlow', sourceRef: 'GW_S', targetRef: 'GW_J' },
+          { id: 'F2', $type: 'bpmn:SequenceFlow', sourceRef: 'GW_S', targetRef: 'T_Branch' },
+          { id: 'F3', $type: 'bpmn:SequenceFlow', sourceRef: 'Col_I', targetRef: 'GW_J' },
+        ],
+        artifacts: [
+          { id: 'Note_Branch', $type: 'bpmn:TextAnnotation', text: 'Branch note' },
+          {
+            id: 'Assoc_Branch',
+            $type: 'bpmn:Association',
+            sourceRef: 'T_Branch',
+            targetRef: 'Note_Branch',
+          },
+        ],
+      };
+      const intraResult: AlignableScopeResult = {
+        minX: 180,
+        width: 570,
+        shapes: [
+          { element: { id: 'GW_S' }, bounds: { x: 200, y: 100, width: 50, height: 50 } },
+          { element: { id: 'GW_J' }, bounds: { x: 700, y: 300, width: 50, height: 50 } },
+          { element: { id: 'T_Branch' }, bounds: { x: 200, y: 10, width: 100, height: 80 } },
+          { element: { id: 'Note_Branch' }, bounds: { x: 200, y: -40, width: 100, height: 30 } },
+          { element: { id: 'Obs_I' }, bounds: { x: 180, y: 200, width: 100, height: 80 } },
+          { element: { id: 'Col_I' }, bounds: { x: 360, y: 200, width: 100, height: 80 } },
+        ],
+      };
+      const shifted = alignIntraProcessBranches({ process: intraProc, result: intraResult });
+      expect(shifted).toBe(true);
+      const intraById = new Map<string, any>();
+      for (const s of intraResult.shapes) {
+        intraById.set(s.element.id, s.bounds);
+      }
+      expect(intraById.get('T_Branch').x).toBe(360);
+      expect(intraById.get('Note_Branch').x).toBe(360);
+    });
+
+    it('ignores unreferenced root processes when laying out a collaboration', async () => {
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" id="Defs_Unref" targetNamespace="https://example.com/bpmn">
+  <bpmn:collaboration id="Collab_1">
+    <bpmn:participant id="Pool_A" name="Pool A" processRef="Proc_A" />
+    <bpmn:participant id="Pool_BlackBox" name="External" />
+    <bpmn:messageFlow id="MF_1" sourceRef="Task_A" targetRef="Pool_BlackBox" />
+  </bpmn:collaboration>
+  <bpmn:process id="Proc_A" isExecutable="false">
+    <bpmn:startEvent id="Start_A" />
+    <bpmn:task id="Task_A" name="Short" />
+    <bpmn:sequenceFlow id="SF_A" sourceRef="Start_A" targetRef="Task_A" />
+  </bpmn:process>
+  <bpmn:process id="Proc_Unreferenced" isExecutable="false">
+    <bpmn:startEvent id="Start_Orphan" />
+    <bpmn:task id="Task_Orphan" name="An extremely long task label that should never affect Pool A sizing" />
+    <bpmn:sequenceFlow id="SF_Orphan" sourceRef="Start_Orphan" targetRef="Task_Orphan" />
+  </bpmn:process>
+</bpmn:definitions>`;
+
+      const resultXml = await layoutProcess(xml, { fitActivityLabels: true });
+      expect(resultXml).toContain('bpmnElement="Task_A"');
+      expect(resultXml).toContain('bpmnElement="SF_A"');
+      expect(resultXml).not.toContain('bpmnElement="Task_Orphan"');
+      expect(resultXml).not.toContain('bpmnElement="SF_Orphan"');
+      // Task_A should stay 100x80 rather than stretching for Task_Orphan's long label
+      expect(resultXml).toMatch(/bpmnElement="Task_A"[^>]*>\s*<dc:Bounds[^>]*width="100"/);
     });
   });
 });

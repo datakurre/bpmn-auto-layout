@@ -76,8 +76,12 @@ export function computeHeaderLabelLength(name: string | undefined): number {
   if (!name || name.trim() === '') {
     return 0;
   }
+  // Explicit line breaks set a hard floor on the wrapped line count; cap the
+  // target so multi-paragraph names (>= 2 explicit `\n`) stop once no paragraph
+  // wraps further instead of looping forever.
+  const targetLines = Math.max(HEADER_MAX_LINES, name.split('\n').length);
   let length = HEADER_LENGTH_STEP;
-  while (countWrappedLines(name, length) > HEADER_MAX_LINES) {
+  while (countWrappedLines(name, length) > targetLines) {
     length += HEADER_LENGTH_STEP;
   }
   return length;

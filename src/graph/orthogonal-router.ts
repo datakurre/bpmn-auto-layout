@@ -180,8 +180,9 @@ interface FeedbackRouteContext {
   allBounds?: Bounds[];
 }
 
-function getClearSourceStepX(src: Bounds, channelY: number, obstacles: Bounds[]): number {
-  let stepX = src.x + src.width + 20;
+export function getClearSourceStepX(src: Bounds, channelY: number, obstacles: Bounds[]): number {
+  const initialStepX = src.x + src.width + 20;
+  let stepX = initialStepX;
   const srcRightY = Math.round(src.y + src.height / 2);
   const minY = Math.min(srcRightY, channelY);
   const maxY = Math.max(srcRightY, channelY);
@@ -190,7 +191,7 @@ function getClearSourceStepX(src: Bounds, channelY: number, obstacles: Bounds[])
     if (b === src) {
       continue;
     }
-    if (b.x + b.width >= stepX && b.x >= src.x) {
+    if (b.x + b.width >= initialStepX && b.x >= src.x) {
       if (axisIntervalsOverlap({ start: minY, end: maxY }, { start: b.y, end: b.y + b.height })) {
         stepX = Math.max(stepX, b.x + b.width + 20);
       }

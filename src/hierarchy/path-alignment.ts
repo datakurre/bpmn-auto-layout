@@ -7,9 +7,12 @@
  *   inter-pool message-flow endpoints horizontally across pools, then unifies pool widths.
  */
 import type { AutoLayoutOptions, Bounds } from '../types';
+import { isSubProcessType } from '../di-constants';
 import { buildScopeGraph, getRefId, partitionScopeElements } from './subprocess-layout';
+import { partitionArtifacts } from './artifact-layout';
 import { findFeedbackEdges } from '../graph/cycle-removal';
 import { boxesOverlap } from '../layout-metrics';
+import { maxOf, minOf } from '../utils';
 
 export interface CollaborationAlignmentContext {
   definitions: any;
@@ -56,20 +59,35 @@ interface PairShiftContext {
   procInfos: Map<string, ProcessForwardInfo>;
 }
 
+/**
+ * Returns only the `bpmn:Process` roots referenced by `collaboration.participants`,
+ * ignoring any unreferenced processes in `definitions.rootElements`.
+ */
+export function getCollaborationProcesses(definitions: any, collaboration: any): any[] {
+  const participantProcIds = new Set<string>();
+  for (const participant of collaboration.participants || []) {
+    const procRef = getRefId(participant.processRef);
+    if (procRef) {
+      participantProcIds.add(procRef);
+    }
+  }
+  return (definitions.rootElements || []).filter(
+    (el: any) => el.$type === 'bpmn:Process' && participantProcIds.has(el.id)
+  );
+}
+
 function mapProcessElements(elements: any[], process: any, map: Map<string, any>): void {
   for (const el of elements) {
     map.set(el.id, process);
-    if (el.$type === 'bpmn:SubProcess' && el.flowElements) {
+    if (isSubProcessType(el.$type) && el.flowElements) {
       mapProcessElements(el.flowElements, process, map);
     }
   }
 }
 
-function buildNodeProcessMap(definitions: any): Map<string, any> {
+function buildNodeProcessMap(definitions: any, collaboration: any): Map<string, any> {
   const map = new Map<string, any>();
-  const processes = (definitions.rootElements || []).filter(
-    (el: any) => el.$type === 'bpmn:Process'
-  );
+  const processes = getCollaborationProcesses(definitions, collaboration);
   for (const proc of processes) {
     if (proc.flowElements) {
       mapProcessElements(proc.flowElements, proc, map);
@@ -78,18 +96,16 @@ function buildNodeProcessMap(definitions: any): Map<string, any> {
   return map;
 }
 
-function collectSubProcessDescendantShapeIds(element: any): string[] {
-  const shapeIds: string[] = [];
-  for (const child of element.flowElements || []) {
-    if (child.$type === 'bpmn:SequenceFlow') {
-      continue;
-    }
-    shapeIds.push(child.id);
-    if (child.$type === 'bpmn:SubProcess') {
-      shapeIds.push(...collectSubProcessDescendantShapeIds(child));
+function collectScopeShapeIds(scope: any, ids: Set<string>): void {
+  for (const el of scope.flowElements || []) {
+    ids.add(el.id);
+    if (isSubProcessType(el.$type)) {
+      collectScopeShapeIds(el, ids);
     }
   }
-  return shapeIds;
+  for (const art of scope.artifacts || []) {
+    ids.add(art.id);
+  }
 }
 
 function collectAllBoundaryEvents(scope: any): any[] {
@@ -97,7 +113,7 @@ function collectAllBoundaryEvents(scope: any): any[] {
   for (const el of scope.flowElements || []) {
     if (el.$type === 'bpmn:BoundaryEvent') {
       result.push(el);
-    } else if (el.$type === 'bpmn:SubProcess' && el.flowElements) {
+    } else if (isSubProcessType(el.$type) && el.flowElements) {
       result.push(...collectAllBoundaryEvents(el));
     }
   }
@@ -105,7 +121,8 @@ function collectAllBoundaryEvents(scope: any): any[] {
 }
 
 function buildProcessForwardInfo(process: any): ProcessForwardInfo {
-  const { regularNodes, boundaryEvents, sequenceFlows } = partitionScopeElements(process);
+  const { regularNodes, boundaryEvents, sequenceFlows, allArtifacts, allAssociations } =
+    partitionScopeElements(process);
   const graph = buildScopeGraph(regularNodes, boundaryEvents, sequenceFlows);
   const feedbackEdges = findFeedbackEdges(graph);
   const forwardSuccessors = new Map<string, string[]>();
@@ -135,10 +152,18 @@ function buildProcessForwardInfo(process: any): ProcessForwardInfo {
     }
   }
 
+  const regularNodeIds = new Set<string>(regularNodes.map((n: any) => n.id));
+  const { connected } = partitionArtifacts(allArtifacts, allAssociations, regularNodeIds);
+  for (const { artifact, hostId } of connected) {
+    forwardSuccessors.get(hostId)!.push(artifact.id);
+  }
+
   const subProcessDescendants = new Map<string, string[]>();
   for (const node of regularNodes) {
-    if (node.$type === 'bpmn:SubProcess') {
-      subProcessDescendants.set(node.id, collectSubProcessDescendantShapeIds(node));
+    if (isSubProcessType(node.$type)) {
+      const descIds = new Set<string>();
+      collectScopeShapeIds(node, descIds);
+      subProcessDescendants.set(node.id, Array.from(descIds));
     }
   }
 
@@ -212,7 +237,7 @@ function findElementInScope(scope: any, id: string): any {
     if (el.id === id) {
       return el;
     }
-    if (el.$type === 'bpmn:SubProcess') {
+    if (isSubProcessType(el.$type)) {
       const found = findElementInScope(el, id);
       if (found) {
         return found;
@@ -281,7 +306,7 @@ export function alignCollaborationPaths(opts: CollaborationAlignmentContext): vo
     return;
   }
 
-  const nodeToProcess = buildNodeProcessMap(definitions);
+  const nodeToProcess = buildNodeProcessMap(definitions, collaboration);
   const pairs = collectInterPoolMessagePairs(messageFlows, nodeToProcess);
   if (pairs.length === 0) {
     unifyCollaborationPoolWidths(opts);
@@ -289,7 +314,7 @@ export function alignCollaborationPaths(opts: CollaborationAlignmentContext): vo
   }
 
   const procInfos = new Map<string, ProcessForwardInfo>();
-  const processes = definitions.rootElements.filter((el: any) => el.$type === 'bpmn:Process');
+  const processes = getCollaborationProcesses(definitions, collaboration);
   for (const p of processes) {
     procInfos.set(p.id, buildProcessForwardInfo(p));
   }
@@ -324,7 +349,7 @@ export function unifyCollaborationPoolWidths(opts: CollaborationAlignmentContext
     return;
   }
 
-  let unifiedWidth = Math.max(...opts.allPools.map((p) => p.bounds.width));
+  let unifiedWidth = maxOf(opts.allPools.map((p) => p.bounds.width));
   for (const pool of opts.allPools) {
     const poolShapes = opts.allShapes.filter(
       (s) =>
@@ -333,7 +358,7 @@ export function unifyCollaborationPoolWidths(opts: CollaborationAlignmentContext
         s.bounds.y + s.bounds.height <= pool.bounds.y + pool.bounds.height
     );
     if (poolShapes.length > 0) {
-      const maxShapeRight = Math.max(...poolShapes.map((s) => s.bounds.x + s.bounds.width));
+      const maxShapeRight = maxOf(poolShapes.map((s) => s.bounds.x + s.bounds.width));
       unifiedWidth = Math.max(unifiedWidth, maxShapeRight - pool.bounds.x + 60);
     }
   }
@@ -613,19 +638,24 @@ export function alignIntraProcessBranches(ctx: IntraProcessAlignmentContext): bo
   }
 
   const nodesToShift = [candidate.candidateGateway, ...candidate.nonJoinNodes];
-  const { boundaryEvents } = partitionScopeElements(process);
+  const nodesToShiftIds = new Set<string>(nodesToShift.map((n) => n.id));
+  const { regularNodes, boundaryEvents, allArtifacts, allAssociations } =
+    partitionScopeElements(process);
   const boundaryEventsToShift = boundaryEvents.filter((be: any) => {
     const hostId = getRefId(be.attachedToRef);
-    return hostId && nodesToShift.some((n) => n.id === hostId);
+    return Boolean(hostId && nodesToShiftIds.has(hostId));
   });
+  const regularNodeIds = new Set<string>(regularNodes.map((n: any) => n.id));
+  const { connected } = partitionArtifacts(allArtifacts, allAssociations, regularNodeIds);
+  const connectedArtifactsToShift = connected
+    .filter((c) => nodesToShiftIds.has(c.hostId))
+    .map((c) => c.artifact);
 
   const shapeIdsToShift = new Set<string>();
-  for (const n of [...nodesToShift, ...boundaryEventsToShift]) {
+  for (const n of [...nodesToShift, ...boundaryEventsToShift, ...connectedArtifactsToShift]) {
     shapeIdsToShift.add(n.id);
-    if (n.$type === 'bpmn:SubProcess') {
-      for (const sId of collectSubProcessDescendantShapeIds(n)) {
-        shapeIdsToShift.add(sId);
-      }
+    if (isSubProcessType(n.$type)) {
+      collectScopeShapeIds(n, shapeIdsToShift);
     }
   }
   for (const id of shapeIdsToShift) {
@@ -659,13 +689,15 @@ export function alignVerticallyStackedPaths(opts: CollaborationAlignmentContext)
     const procRef = part.processRef?.id || part.processRef;
     const process = (definitions.rootElements || []).find((el: any) => el.id === procRef);
     if (process) {
-      const flowElementIds = new Set<string>(
-        (process.flowElements as any[] | undefined)?.map((fe: any) => fe.id)
-      );
-      const partShapes = opts.allShapes.filter((s) => flowElementIds.has(s.element.id));
+      const scopeShapeIds = new Set<string>();
+      collectScopeShapeIds(process, scopeShapeIds);
+      const partShapes = opts.allShapes.filter((s) => scopeShapeIds.has(s.element.id));
       const fakeResult: AlignableScopeResult = {
         width: 0,
-        minX: Math.min(...partShapes.map((s) => s.bounds.x), 100),
+        minX: minOf(
+          partShapes.map((s) => s.bounds.x),
+          100
+        ),
         shapes: partShapes,
       };
       alignIntraProcessBranches({ process, result: fakeResult });

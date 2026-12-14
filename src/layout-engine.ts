@@ -24,8 +24,13 @@ import { computeHeaderLabelLength, computeUniformActivityDimensions } from './gr
 import { normalizePlaneOrigin } from './plane-normalization';
 import { validateFlowContainers } from './validation/bpmn-validation';
 import { collectPlaneDiagnostics, type LayoutWarning } from './layout-warnings';
-import { alignVerticallyStackedPaths, alignIntraProcessBranches } from './hierarchy/path-alignment';
+import {
+  alignVerticallyStackedPaths,
+  alignIntraProcessBranches,
+  getCollaborationProcesses,
+} from './hierarchy/path-alignment';
 import { ensureBoundariesAttached } from './hierarchy/boundary-events';
+import { compareStrings, maxOf } from './utils';
 import {
   POOL_X,
   PROCESS_START_Y,
@@ -63,6 +68,7 @@ interface ParticipantLayoutParams {
   allLanes: Array<{ element: any; bounds: Bounds }>;
   allPools: PoolEntry[];
   analysisMap: Map<string, ScopeAnalysis>;
+  options?: AutoLayoutOptions;
 }
 
 interface PoolAndLanesParams {
@@ -83,12 +89,9 @@ interface PoolAndLanesParams {
 export class LayoutEngine {
   private moddle: BPMNModdle;
   private diGenerator: DiGenerator;
-  private readonly userOptions?: AutoLayoutOptions;
-  // The user's options plus what depends on the diagram being laid out.
-  private options?: AutoLayoutOptions;
+  private readonly options?: AutoLayoutOptions;
 
   constructor(options?: AutoLayoutOptions) {
-    this.userOptions = options;
     this.options = options;
     this.moddle = new BpmnModdle(options?.moddleExtensions);
     this.diGenerator = new DiGenerator(this.moddle);
@@ -113,21 +116,22 @@ export class LayoutEngine {
       return { xml: unformatted, warnings };
     }
 
-    this.options = this.resolveOptions(definitions);
+    const collaboration = definitions.rootElements?.find(
+      (el: any) => el.$type === 'bpmn:Collaboration'
+    );
+    const resolvedOptions = this.resolveOptions(definitions, collaboration);
     const diagram = this.diGenerator.ensureDiagram(definitions, targetElement);
     const existingParticipantY = extractExistingParticipantY(diagram.plane);
     diagram.plane.planeElement = [];
 
-    const collaboration = definitions.rootElements?.find(
-      (el: any) => el.$type === 'bpmn:Collaboration'
-    );
     if (collaboration) {
       this.layoutCollaboration(definitions, collaboration, {
         plane: diagram.plane,
         existingY: existingParticipantY,
+        options: resolvedOptions,
       });
     } else {
-      this.layoutSingleProcesses(definitions, diagram.plane);
+      this.layoutSingleProcesses(definitions, diagram.plane, resolvedOptions);
     }
 
     normalizePlaneOrigin(diagram.plane);
@@ -137,12 +141,14 @@ export class LayoutEngine {
     return { xml: resultXml, warnings };
   }
 
-  private resolveOptions(definitions: any): AutoLayoutOptions | undefined {
-    if (!this.userOptions?.fitActivityLabels || this.userOptions.normalizeActivitySizes === false) {
-      return this.userOptions;
+  private resolveOptions(definitions: any, collaboration?: any): AutoLayoutOptions | undefined {
+    if (!this.options?.fitActivityLabels || this.options.normalizeActivitySizes === false) {
+      return this.options;
     }
-    const processes = definitions.rootElements.filter((el: any) => el.$type === 'bpmn:Process');
-    return { ...this.userOptions, activityDimensions: computeUniformActivityDimensions(processes) };
+    const processes = collaboration
+      ? getCollaborationProcesses(definitions, collaboration)
+      : definitions.rootElements.filter((el: any) => el.$type === 'bpmn:Process');
+    return { ...this.options, activityDimensions: computeUniformActivityDimensions(processes) };
   }
 
   private selectTargetElement(definitions: any): any {
@@ -159,14 +165,14 @@ export class LayoutEngine {
    * aligns branches, re-attaches boundaries, routes each scope once, translates
    * subsequent processes downward, computes lanes, and places external labels.
    */
-  private layoutSingleProcesses(definitions: any, plane: any): void {
+  private layoutSingleProcesses(definitions: any, plane: any, options?: AutoLayoutOptions): void {
     const processes = definitions.rootElements.filter((el: any) => el.$type === 'bpmn:Process');
     const FIRST_PROCESS_Y = PROCESS_START_Y;
     let nextTop: number | null = null;
 
     for (const process of processes) {
-      const result = layoutScope(process, this.options);
-      alignIntraProcessBranches({ process, result, options: this.options });
+      const result = layoutScope(process, options);
+      alignIntraProcessBranches({ process, result, options });
       ensureBoundariesAttached(result.shapes);
 
       // Route once, now that alignment has finished moving nodes but before
@@ -193,10 +199,19 @@ export class LayoutEngine {
         startY = FIRST_PROCESS_Y + (nextTop - top);
       }
 
+      const maxNodeRight = maxOf(
+        result.shapes.map((s) => s.bounds.x + s.bounds.width),
+        POOL_X
+      );
+      const laneTotalWidth = Math.max(
+        LANE_MIN_WIDTH,
+        result.width,
+        maxNodeRight - POOL_X + LANE_CONTENT_MARGIN_X
+      );
       const laneResult = layoutProcessLanes(process, result.shapes, {
         startX: POOL_X,
         startY,
-        totalWidth: result.width,
+        totalWidth: laneTotalWidth,
         edges,
       });
       if (laneResult.shifted) {
@@ -245,7 +260,7 @@ export class LayoutEngine {
   private layoutCollaboration(
     definitions: any,
     collaboration: any,
-    ctx: { plane: any; existingY?: Map<string, number> }
+    ctx: { plane: any; existingY?: Map<string, number>; options?: AutoLayoutOptions }
   ): void {
     const plane = ctx.plane;
     const rawParticipants = collaboration.participants || [];
@@ -269,6 +284,7 @@ export class LayoutEngine {
         allLanes,
         allPools,
         analysisMap,
+        options: ctx.options,
       });
     }
 
@@ -286,7 +302,7 @@ export class LayoutEngine {
     // Route once per process, now that every alignment pass (including the
     // message-flow pair shifts above) has finished moving nodes.
     const allEdges: PlacedEdge[] = [];
-    const processes = definitions.rootElements.filter((el: any) => el.$type === 'bpmn:Process');
+    const processes = getCollaborationProcesses(definitions, collaboration);
     for (const process of processes) {
       allEdges.push(...routeScope(process, { boundsMap: allShapesMap, analysisMap }));
     }
@@ -348,7 +364,7 @@ export class LayoutEngine {
       return currentY + poolBounds.height + INTER_ELEMENT_GAP_Y;
     }
 
-    const result = layoutScope(process, this.options);
+    const result = layoutScope(process, params.options);
     const scopeAnalysisMap = buildAnalysisMap(process.id, result);
     for (const [id, analysis] of scopeAnalysisMap) {
       analysisMap.set(id, analysis);
@@ -650,7 +666,7 @@ export function layoutPoolConnectionPorts(
     if (a.idealX !== b.idealX) {
       return a.idealX - b.idealX;
     }
-    return a.flowId.localeCompare(b.flowId);
+    return compareStrings(a.flowId, b.flowId);
   });
 
   const positions = sorted.map((e) => e.idealX);
@@ -822,7 +838,7 @@ export function computeTargetPortX(params: TargetPortParams): number | undefined
     if (xA !== xB) {
       return xA - xB;
     }
-    return (a.id || '').localeCompare(b.id || '');
+    return compareStrings(a.id || '', b.id || '');
   });
 
   const index = sorted.findIndex((f) => f.id === flow.id);

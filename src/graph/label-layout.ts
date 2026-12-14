@@ -17,6 +17,7 @@ import {
   LANE_HEADER_WIDTH,
 } from '../di-constants';
 import type { Bounds, Point, ElementDimension } from '../types';
+import { minOf } from '../utils';
 
 export interface PlacedShape {
   element: any;
@@ -700,7 +701,7 @@ interface VerticalGap {
  * labels can share one row.
  */
 function findMessageFlowGap(wps: Point[], pools: Bounds[] | undefined): VerticalGap | undefined {
-  const topY = Math.min(...wps.map((wp) => wp.y));
+  const topY = minOf(wps.map((wp) => wp.y));
   const sorted = [...(pools ?? [])].sort((a, b) => a.y - b.y);
   const upper = sorted.findIndex((pool) => topY >= pool.y && topY <= pool.y + pool.height);
   const next = upper === -1 ? undefined : sorted[upper + 1];

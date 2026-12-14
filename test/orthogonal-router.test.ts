@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { routeOrthogonalEdge } from '../src/graph/orthogonal-router';
+import { getClearSourceStepX, routeOrthogonalEdge } from '../src/graph/orthogonal-router';
 import type { Bounds } from '../src/types';
 
 describe('orthogonal-router', () => {
@@ -230,5 +230,18 @@ describe('orthogonal-router', () => {
     const waypoints = routeOrthogonalEdge(src, tgt, [src, tgt, obstacle]);
 
     expect(waypoints[0]).toEqual({ x: 200, y: 140 });
+  });
+
+  it('computes getClearSourceStepX independently of obstacle array order', () => {
+    const src: Bounds = { x: 0, y: 100, width: 100, height: 80 };
+    // Two obstacles whose right edges are within 20px of each other (160 vs 170)
+    const obsA: Bounds = { x: 110, y: 120, width: 50, height: 80 };
+    const obsB: Bounds = { x: 100, y: 120, width: 70, height: 80 };
+
+    const stepAB = getClearSourceStepX(src, 300, [src, obsA, obsB]);
+    const stepBA = getClearSourceStepX(src, 300, [src, obsB, obsA]);
+
+    expect(stepAB).toBe(190);
+    expect(stepBA).toBe(stepAB);
   });
 });

@@ -7,6 +7,7 @@
  * cleanly between loop source and loop target.
  */
 import { isAttachEdge, type DirectedGraph } from './graph';
+import { minOf } from '../utils';
 
 export interface ReturnPathAnalysis {
   returnGateways: Map<string, string>;
@@ -235,7 +236,7 @@ function alignIntermediateReturnNodeRanks(
     if (sourceRanks.length === 0) {
       continue;
     }
-    const sourceRank = Math.min(...sourceRanks);
+    const sourceRank = minOf(sourceRanks);
     const rLane = ctx.nodeToLane?.get(rId) ?? 0;
     const targetId = resolveReturnTargetId(rId, graph, {
       returnNodes,

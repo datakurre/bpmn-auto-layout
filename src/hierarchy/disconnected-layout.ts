@@ -70,6 +70,24 @@ function getItemHostPreferredX(item: any, ctx: DisconnectedLayoutContext): numbe
   return b ? b.x : -1;
 }
 
+function compareDisconnectedItems(a: any, b: any, ctx: DisconnectedLayoutContext): number {
+  const bA = getItemHostBounds(a, ctx);
+  const bB = getItemHostBounds(b, ctx);
+  if (bA && !bB) {
+    return -1;
+  }
+  if (!bA && bB) {
+    return 1;
+  }
+  if (bA && bB) {
+    if (bA.x !== bB.x) {
+      return bA.x - bB.x;
+    }
+    return bB.y - bA.y;
+  }
+  return 0;
+}
+
 /**
  * Places disconnected items (`EventSubProcess`, compensation handlers, unconnected
  * artifacts) in left-to-right wrapped rows below `diagramBounds.maxY`, aligning
@@ -86,17 +104,7 @@ export function layoutDisconnectedElements(
   let currentY = diagramBounds.maxY + 60;
   let rowMaxHeight = 0;
 
-  const sortedItems = [...items].sort((a, b) => {
-    const bA = getItemHostBounds(a, ctx);
-    const bB = getItemHostBounds(b, ctx);
-    if (bA && bB) {
-      if (bA.x !== bB.x) {
-        return bA.x - bB.x;
-      }
-      return bB.y - bA.y;
-    }
-    return 0;
-  });
+  const sortedItems = [...items].sort((a, b) => compareDisconnectedItems(a, b, ctx));
 
   for (const item of sortedItems) {
     const childResult = isSubProcessType(item.$type)

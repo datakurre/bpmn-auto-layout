@@ -12,6 +12,7 @@
  */
 import type { Bounds, Point } from '../types';
 import type { DirectedGraph } from '../graph/graph';
+import { compareStrings, maxOf, minOf } from '../utils';
 import { getRefId } from './subprocess-layout';
 
 export interface BoundarySortContext {
@@ -54,7 +55,7 @@ export function sortBoundaryEventsByTarget(events: any[], ctx: BoundarySortConte
     if (yA !== yB) {
       return yB - yA;
     }
-    return a.id.localeCompare(b.id);
+    return compareStrings(a.id, b.id);
   });
 
   const count = events.length;
@@ -199,8 +200,8 @@ function routeBackwardBoundaryExit(
     isSegmentObstructed(srcBottom, { x: srcBottom.x, y: channelY }, obs)
   );
   if (dropBlockers.length > 0) {
-    const minTop = Math.min(...dropBlockers.map((b) => b.y));
-    const maxRight = Math.max(...dropBlockers.map((b) => b.x + b.width));
+    const minTop = minOf(dropBlockers.map((b) => b.y));
+    const maxRight = maxOf(dropBlockers.map((b) => b.x + b.width));
     const stepY = Math.round((srcBottom.y + minTop) / 2);
     const stepX = maxRight + 20;
     return [
@@ -266,9 +267,12 @@ export function routeBoundaryExit(
 
   const vBlockers = filtered.filter((obs) => isSegmentObstructed(srcBottom, corner, obs));
   if (vBlockers.length > 0) {
-    const maxBottom = Math.max(srcBottom.y, ...vBlockers.map((b) => b.y + b.height));
-    const minTop = Math.min(...vBlockers.map((b) => b.y));
-    const maxRight = Math.max(...vBlockers.map((b) => b.x + b.width));
+    const maxBottom = maxOf(
+      vBlockers.map((b) => b.y + b.height),
+      srcBottom.y
+    );
+    const minTop = minOf(vBlockers.map((b) => b.y));
+    const maxRight = maxOf(vBlockers.map((b) => b.x + b.width));
     const stepY = corner.y < srcBottom.y ? maxBottom + 20 : Math.round((srcBottom.y + minTop) / 2);
     const stepX = Math.max(maxRight + 20, srcBottom.x + 20);
     if (stepX < tgtEntry.x) {
@@ -284,7 +288,7 @@ export function routeBoundaryExit(
 
   const hBlockers = filtered.filter((obs) => isSegmentObstructed(corner, tgtEntry, obs));
   if (hBlockers.length > 0) {
-    let maxBottom = Math.max(...hBlockers.map((b) => b.y + b.height));
+    let maxBottom = maxOf(hBlockers.map((b) => b.y + b.height));
     for (const b of filtered) {
       if (b.x + b.width >= srcBottom.x && b.x <= tgtEntry.x) {
         maxBottom = Math.max(maxBottom, b.y + b.height);
