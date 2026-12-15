@@ -203,7 +203,14 @@ export function layoutScope(
     });
   }
 
-  layoutRemainingArtifacts({ ...partition, analysis }, { childScopeResults, boundsMap, shapes });
+  layoutRemainingArtifacts(
+    {
+      ...partition,
+      analysis,
+      nodeToLane: extractNodeToLaneMap(scopeElement, boundaryEvents),
+    },
+    { childScopeResults, boundsMap, shapes }
+  );
 
   const bounding = computeScopeBoundingBox(shapes);
   const { width, height } = computeScopeContainerDimensions(bounding);
@@ -240,6 +247,7 @@ interface ScopeArtifactPartition {
   boundaryEvents: any[];
   sequenceFlows: any[];
   analysis: ScopeAnalysis;
+  nodeToLane?: Map<string, number>;
 }
 
 interface ScopeArtifactContext {
@@ -286,6 +294,7 @@ function layoutRemainingArtifacts(
       feedbackEdges: analysis.feedbackEdges,
       returnNodes: analysis.returnNodes,
       returnGateways: analysis.returnGateways,
+      nodeToLane: partition.nodeToLane,
     });
     const diagramBounds = computeCurrentDiagramBounds(shapes, provisionalEdges);
     layoutDisconnectedElements(disconnectedItems, diagramBounds, {
@@ -297,7 +306,10 @@ function layoutRemainingArtifacts(
   }
 }
 
-function extractNodeToLaneMap(scopeElement: any): Map<string, number> | undefined {
+function extractNodeToLaneMap(
+  scopeElement: any,
+  boundaryEvents: any[]
+): Map<string, number> | undefined {
   const laneSets = scopeElement.laneSets || [];
   if (laneSets.length === 0 || !laneSets[0]?.lanes || laneSets[0].lanes.length === 0) {
     return undefined;
@@ -309,7 +321,52 @@ function extractNodeToLaneMap(scopeElement: any): Map<string, number> | undefine
       nodeToLane.set(refId, index);
     }
   });
+  for (const b of boundaryEvents) {
+    const hostId = getRefId(b.attachedToRef);
+    const laneIdx = hostId !== undefined ? nodeToLane.get(hostId) : undefined;
+    if (laneIdx !== undefined) {
+      nodeToLane.set(b.id, laneIdx);
+    }
+  }
   return nodeToLane;
+}
+
+function buildLaneBoundsMap(
+  boundsMap: Map<string, Bounds>,
+  nodeToLane?: Map<string, number>
+): Map<number, Bounds[]> | undefined {
+  if (!nodeToLane) {
+    return undefined;
+  }
+  const laneBounds = new Map<number, Bounds[]>();
+  for (const [id, bounds] of boundsMap.entries()) {
+    const laneIdx = nodeToLane.get(id);
+    if (laneIdx !== undefined) {
+      const list = laneBounds.get(laneIdx) || [];
+      list.push(bounds);
+      laneBounds.set(laneIdx, list);
+    }
+  }
+  return laneBounds;
+}
+
+function getFeedbackObstacleBounds(
+  srcId: string,
+  tgtId: string,
+  ctx: {
+    nodeToLane?: Map<string, number>;
+    laneBounds?: Map<number, Bounds[]>;
+    allBounds: Bounds[];
+  }
+): Bounds[] {
+  if (!ctx.nodeToLane || !ctx.laneBounds) {
+    return ctx.allBounds;
+  }
+  const srcLane = ctx.nodeToLane.get(srcId);
+  if (srcLane !== undefined && srcLane === ctx.nodeToLane.get(tgtId)) {
+    return ctx.laneBounds.get(srcLane)!;
+  }
+  return ctx.allBounds;
 }
 
 export interface ScopeRouteContext {
@@ -319,12 +376,19 @@ export interface ScopeRouteContext {
   feedbackEdges?: Set<string>;
   returnNodes?: Set<string>;
   returnGateways?: Map<string, string>;
+  nodeToLane?: Map<string, number>;
 }
 
 interface PartitionedFlows {
   gatewayOutgoingFlows: Map<string, GatewayFlowInfo[]>;
   gatewayIncomingFlows: Map<string, GatewayIncomingFlowInfo[]>;
-  otherFlows: Array<{ flow: any; srcId: string; srcBounds: Bounds; tgtBounds: Bounds }>;
+  otherFlows: Array<{
+    flow: any;
+    srcId: string;
+    tgtId: string;
+    srcBounds: Bounds;
+    tgtBounds: Bounds;
+  }>;
   targetPortMap: Map<string, 'top' | 'bottom' | 'left' | 'right'>;
 }
 
@@ -497,12 +561,12 @@ export function computeMergeTargetPorts(
 function partitionScopeFlows(
   sequenceFlows: any[],
   gatewaySet: Set<string>,
-  ctx: ScopeRouteContext
+  ctx: ScopeRouteContext & { laneBounds?: Map<number, Bounds[]>; allBounds: Bounds[] }
 ): PartitionedFlows {
   const targetPortMap = computeMergeTargetPorts(sequenceFlows, gatewaySet, ctx);
   const gatewayOutgoingFlows = new Map<string, GatewayFlowInfo[]>();
   const gatewayIncomingFlows = new Map<string, GatewayIncomingFlowInfo[]>();
-  const otherFlows: Array<{ flow: any; srcId: string; srcBounds: Bounds; tgtBounds: Bounds }> = [];
+  const otherFlows: PartitionedFlows['otherFlows'] = [];
 
   for (const flow of sequenceFlows) {
     const srcId = getRefId(flow.sourceRef);
@@ -511,6 +575,7 @@ function partitionScopeFlows(
     const tgtBounds = ctx.boundsMap.get(tgtId!);
 
     if (srcBounds && tgtBounds) {
+      const feedbackBounds = getFeedbackObstacleBounds(srcId!, tgtId!, ctx);
       if (gatewaySet.has(srcId!)) {
         const list = gatewayOutgoingFlows.get(srcId!) || [];
         const isReturnTarget =
@@ -521,12 +586,13 @@ function partitionScopeFlows(
           isFeedback: ctx.feedbackEdges?.has(flow.id),
           targetPort: isReturnTarget ? 'right' : targetPortMap.get(flow.id),
           isReturnPathTarget: isReturnTarget,
+          feedbackBounds,
         });
         gatewayOutgoingFlows.set(srcId!, list);
       } else if (gatewaySet.has(tgtId!)) {
         const isFromBoundary = ctx.boundaryEvents.some((b: any) => b.id === srcId);
         if (isFromBoundary) {
-          otherFlows.push({ flow, srcId: srcId!, srcBounds, tgtBounds });
+          otherFlows.push({ flow, srcId: srcId!, tgtId: tgtId!, srcBounds, tgtBounds });
         } else {
           const list = gatewayIncomingFlows.get(tgtId!) || [];
           const isReturnSource = Boolean(ctx.returnNodes?.has(srcId!));
@@ -536,11 +602,12 @@ function partitionScopeFlows(
             isFeedback: ctx.feedbackEdges?.has(flow.id),
             targetPort: targetPortMap.get(flow.id),
             isReturnSource,
+            feedbackBounds,
           });
           gatewayIncomingFlows.set(tgtId!, list);
         }
       } else {
-        otherFlows.push({ flow, srcId: srcId!, srcBounds, tgtBounds });
+        otherFlows.push({ flow, srcId: srcId!, tgtId: tgtId!, srcBounds, tgtBounds });
       }
     }
   }
@@ -625,8 +692,14 @@ function routeAllGatewayOutgoingFlows(
       const waypoints = routeMap.get(f.flow.id)!;
       edges.push({ element: f.flow, waypoints });
       recordOutgoingFlowUsedPort(gwBounds, waypoints, actualUsedPorts);
-      const tgtId = getRefId(f.flow.targetRef);
-      if (tgtId && f.targetPort) {
+      const tgtId = getRefId(f.flow.targetRef)!;
+      const tgtBounds = ctx.routeCtx.boundsMap.get(tgtId)!;
+      const lastPt = waypoints[waypoints.length - 1];
+      if (lastPt.y <= tgtBounds.y) {
+        getUsedPorts(ctx.usedPortsMap, tgtId).add('top');
+      } else if (lastPt.y >= tgtBounds.y + tgtBounds.height) {
+        getUsedPorts(ctx.usedPortsMap, tgtId).add('bottom');
+      } else if (f.targetPort) {
         getUsedPorts(ctx.usedPortsMap, tgtId).add(f.targetPort);
       }
     }
@@ -710,14 +783,16 @@ interface OtherFlowsContext {
   boundaryEvents: any[];
   allBounds: Bounds[];
   returnNodes?: Set<string>;
+  nodeToLane?: Map<string, number>;
+  laneBounds?: Map<number, Bounds[]>;
 }
 
 function routeOtherFlows(
-  otherFlows: Array<{ flow: any; srcId: string; srcBounds: Bounds; tgtBounds: Bounds }>,
+  otherFlows: PartitionedFlows['otherFlows'],
   ctx: OtherFlowsContext
 ): Array<{ element: any; waypoints: Point[] }> {
   const edges: Array<{ element: any; waypoints: Point[] }> = [];
-  for (const { flow, srcId, srcBounds, tgtBounds } of otherFlows) {
+  for (const { flow, srcId, tgtId, srcBounds, tgtBounds } of otherFlows) {
     const isFromBoundary = ctx.boundaryEvents.some((b: any) => b.id === srcId);
     let waypoints: Point[];
     if (isFromBoundary) {
@@ -725,7 +800,14 @@ function routeOtherFlows(
     } else if (ctx.returnNodes?.has(srcId) && srcBounds.x >= tgtBounds.x + tgtBounds.width) {
       waypoints = routeReturnPathIntermediateFlow(srcBounds, tgtBounds);
     } else {
-      waypoints = routeOrthogonalEdge(srcBounds, tgtBounds, ctx.allBounds);
+      const isBackwards = srcBounds.x + srcBounds.width > tgtBounds.x;
+      const feedbackLaneBounds = isBackwards
+        ? getFeedbackObstacleBounds(srcId, tgtId, ctx)
+        : undefined;
+      waypoints = routeOrthogonalEdge(srcBounds, tgtBounds, {
+        obstacles: ctx.allBounds,
+        feedbackLaneBounds,
+      });
     }
     edges.push({ element: flow, waypoints });
   }
@@ -742,12 +824,13 @@ export function routeScopeEdges(
   ctx: ScopeRouteContext
 ): Array<{ element: any; waypoints: Point[] }> {
   const allBounds = Array.from(ctx.boundsMap.values());
+  const laneBounds = buildLaneBoundsMap(ctx.boundsMap, ctx.nodeToLane);
   const gatewaySet = new Set(
     ctx.regularNodes.filter((n) => n.$type?.endsWith('Gateway')).map((n) => n.id)
   );
 
   const { gatewayOutgoingFlows, gatewayIncomingFlows, otherFlows, targetPortMap } =
-    partitionScopeFlows(sequenceFlows, gatewaySet, ctx);
+    partitionScopeFlows(sequenceFlows, gatewaySet, { ...ctx, laneBounds, allBounds });
 
   const usedPortsMap = new Map<string, Set<'top' | 'bottom' | 'left' | 'right'>>();
   const gwCtx: GatewayRouteScopeContext = {
@@ -763,6 +846,8 @@ export function routeScopeEdges(
     boundaryEvents: ctx.boundaryEvents,
     allBounds,
     returnNodes: ctx.returnNodes,
+    nodeToLane: ctx.nodeToLane,
+    laneBounds,
   });
 
   return [...outEdges, ...inEdges, ...otherEdges];
@@ -974,6 +1059,31 @@ function alignScopeEndEvents(graph: DirectedGraph, ranks: Map<string, number>): 
   }
 }
 
+function propagateDummyNodeLanes(
+  graph: DirectedGraph,
+  edgeDummyChains: Map<string, string[]>,
+  nodeToLane?: Map<string, number>
+): Map<string, number> | undefined {
+  if (!nodeToLane) {
+    return undefined;
+  }
+  const augmented = new Map(nodeToLane);
+  for (const edge of graph.getEdges()) {
+    const chain = edgeDummyChains.get(edge.id);
+    if (!chain) {
+      continue;
+    }
+    const srcLane = nodeToLane.get(edge.source);
+    const tgtLane = nodeToLane.get(edge.target);
+    if (srcLane !== undefined && srcLane === tgtLane) {
+      for (const dummyId of chain) {
+        augmented.set(dummyId, srcLane);
+      }
+    }
+  }
+  return augmented;
+}
+
 /**
  * Runs the ordered Sugiyama placement pipeline for a scope's flow nodes:
  * 1. `buildScopeGraph` -> `findFeedbackEdges` -> `assignLayers`
@@ -998,7 +1108,7 @@ function layoutRegularFlowNodes(ctx: RegularFlowContext): ScopeAnalysis {
   const graph = buildScopeGraph(regularNodes, boundaryEvents, sequenceFlows);
   const feedbackEdges = findFeedbackEdges(graph);
   const ranks = assignLayers(graph, feedbackEdges);
-  const nodeToLane = extractNodeToLaneMap(scopeElement);
+  const nodeToLane = extractNodeToLaneMap(scopeElement, boundaryEvents);
   const returnPathAnalysis = alignReturnPathLayers(graph, ranks, { feedbackEdges, nodeToLane });
   alignTerminalBoundaryRanks(boundaryEvents, graph, ranks);
   clearMergeCorridorObstacles(graph, ranks);
@@ -1006,7 +1116,7 @@ function layoutRegularFlowNodes(ctx: RegularFlowContext): ScopeAnalysis {
     alignScopeEndEvents(graph, ranks);
   }
 
-  const { augmentedGraph, augmentedRanks } = insertDummyNodes(graph, ranks, {
+  const { augmentedGraph, augmentedRanks, edgeDummyChains } = insertDummyNodes(graph, ranks, {
     feedbackEdges,
   });
 
@@ -1014,7 +1124,7 @@ function layoutRegularFlowNodes(ctx: RegularFlowContext): ScopeAnalysis {
     options,
     feedbackEdges,
     subDimensions,
-    nodeToLane,
+    nodeToLane: propagateDummyNodeLanes(graph, edgeDummyChains, nodeToLane),
   });
   for (const [id, b] of calculatedBounds.entries()) {
     boundsMap.set(id, b);
@@ -1185,6 +1295,7 @@ export function rerouteProcessEdges(
     feedbackEdges: analysis?.feedbackEdges,
     returnNodes: analysis?.returnNodes,
     returnGateways: analysis?.returnGateways,
+    nodeToLane: extractNodeToLaneMap(process, boundaryEvents),
   });
   return routed.map((e) => ({
     ...e,

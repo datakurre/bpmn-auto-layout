@@ -272,8 +272,9 @@
         <di:waypoint x="579" y="185" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Msg_Confirm_di" bpmnElement="Msg_Confirm">
-        <di:waypoint x="646" y="575" />
-        <di:waypoint x="666" y="575" />
+        <di:waypoint x="596" y="535" />
+        <di:waypoint x="596" y="520" />
+        <di:waypoint x="666" y="520" />
         <di:waypoint x="666" y="360" />
         <di:waypoint x="613" y="360" />
         <di:waypoint x="613" y="185" />

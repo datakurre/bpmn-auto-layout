@@ -335,32 +335,34 @@ export interface MessageFlowRouteOptions {
   sourcePortX?: number;
 }
 
-export function isMessageCorridorBlocked(
-  x: number,
-  yRange: [number, number],
-  ctx: { ignore: Bounds[]; obstacles?: Bounds[] }
-): boolean {
-  if (!ctx.obstacles) {
-    return false;
+function getNonEnclosingObstacles(ignore: Bounds[], obstacles?: Bounds[]): Bounds[] {
+  if (!obstacles) {
+    return [];
   }
-  const [y1, y2] = yRange;
-  const span = { start: y1, end: y2 };
-  return ctx.obstacles.some((b) => {
-    if (ctx.ignore.includes(b)) {
+  return obstacles.filter((b) => {
+    if (ignore.includes(b)) {
       return false;
     }
-    const enclosesAny = ctx.ignore.some(
+    return !ignore.some(
       (ig) =>
         ig.x >= b.x - 5 &&
         ig.x + ig.width <= b.x + b.width + 5 &&
         ig.y >= b.y - 5 &&
         ig.y + ig.height <= b.y + b.height + 5
     );
-    if (enclosesAny) {
-      return false;
-    }
-    return verticalSegmentHitsBox(x, span, b);
   });
+}
+
+export function isMessageCorridorBlocked(
+  x: number,
+  yRange: [number, number],
+  ctx: { ignore: Bounds[]; obstacles?: Bounds[] }
+): boolean {
+  const [y1, y2] = yRange;
+  const span = { start: y1, end: y2 };
+  return getNonEnclosingObstacles(ctx.ignore, ctx.obstacles).some((b) =>
+    verticalSegmentHitsBox(x, span, b)
+  );
 }
 
 /** Keeps a straight message flow off the rounded corners of the shape it leaves/enters. */
@@ -398,11 +400,87 @@ function findSharedStraightX(
   return Math.min(hi, Math.max(lo, sourceCenter));
 }
 
+interface BlockedCorridorContext {
+  sourceBounds: Bounds;
+  srcPort: Point;
+  tgtPort: Point;
+  midY: number;
+  isAbove: boolean;
+  ignore: Bounds[];
+  opts: MessageFlowRouteOptions;
+}
+
+function computeBlockedSourceClearance(ctx: BlockedCorridorContext): number {
+  const { srcPort, midY, isAbove, ignore, opts } = ctx;
+  const blockers = getNonEnclosingObstacles(ignore, opts.obstacles);
+  let clearance = Math.abs(midY - srcPort.y);
+  for (const b of blockers) {
+    if (srcPort.x <= b.x || srcPort.x >= b.x + b.width) {
+      continue;
+    }
+    if (isAbove && b.y >= srcPort.y && b.y < midY) {
+      clearance = Math.min(clearance, b.y - srcPort.y);
+    } else if (!isAbove && b.y + b.height <= srcPort.y && b.y + b.height > midY) {
+      clearance = Math.min(clearance, srcPort.y - (b.y + b.height));
+    }
+  }
+  return clearance;
+}
+
+function routeBlockedSourceCorridor(ctx: BlockedCorridorContext): Point[] {
+  const { sourceBounds, srcPort, tgtPort, midY, isAbove, ignore, opts } = ctx;
+
+  if (opts.sourcePortX === undefined) {
+    const edgeCandidates = [
+      sourceBounds.x + sourceBounds.width - MESSAGE_PORT_EDGE_INSET,
+      sourceBounds.x + MESSAGE_PORT_EDGE_INSET,
+    ];
+    for (const clearX of edgeCandidates) {
+      if (
+        !isMessageCorridorBlocked(clearX, [srcPort.y, midY], {
+          ignore,
+          obstacles: opts.obstacles,
+        })
+      ) {
+        return [
+          { x: clearX, y: srcPort.y },
+          { x: clearX, y: midY },
+          { x: tgtPort.x, y: midY },
+          tgtPort,
+        ];
+      }
+    }
+  }
+
+  const clearance = computeBlockedSourceClearance(ctx);
+  const stubOffset = Math.min(15, Math.max(8, Math.floor(clearance / 2)));
+  const exitY = isAbove ? srcPort.y + stubOffset : srcPort.y - stubOffset;
+
+  const sortedObstacles = getNonEnclosingObstacles(ignore, opts.obstacles).sort(
+    (a, b) => a.x - b.x
+  );
+  let stepX = sourceBounds.x + sourceBounds.width + 20;
+  for (const b of sortedObstacles) {
+    if (verticalSegmentHitsBox(stepX, { start: exitY, end: midY }, b)) {
+      stepX = b.x + b.width + 20;
+    }
+  }
+
+  return [
+    srcPort,
+    { x: srcPort.x, y: exitY },
+    { x: stepX, y: exitY },
+    { x: stepX, y: midY },
+    { x: tgtPort.x, y: midY },
+    tgtPort,
+  ];
+}
+
 /**
  * Routes an orthogonal `bpmn:MessageFlow` between `sourceBounds` and `targetBounds`.
  * Prefers an unobstructed straight vertical segment within any shared horizontal overlap
  * (unless both ports are explicitly fixed), falling back to an inter-pool channel detour
- * and side exit when the vertical corridor is blocked.
+ * that stays on the source's top/bottom port when the vertical corridor is blocked.
  */
 export function routeMessageFlow(
   sourceBounds: Bounds,
@@ -460,18 +538,15 @@ export function routeMessageFlow(
   });
 
   if (blocked) {
-    const srcRight: Point = {
-      x: sourceBounds.x + sourceBounds.width,
-      y: Math.round(sourceBounds.y + sourceBounds.height / 2),
-    };
-    const stepX = sourceBounds.x + sourceBounds.width + 20;
-    return [
-      srcRight,
-      { x: stepX, y: srcRight.y },
-      { x: stepX, y: midY },
-      { x: tgtPort.x, y: midY },
+    return routeBlockedSourceCorridor({
+      sourceBounds,
+      srcPort,
       tgtPort,
-    ];
+      midY,
+      isAbove,
+      ignore,
+      opts,
+    });
   }
 
   return [srcPort, { x: srcPort.x, y: midY }, { x: tgtPort.x, y: midY }, tgtPort];

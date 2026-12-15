@@ -734,7 +734,7 @@ describe('path-alignment unit tests', () => {
         ],
       };
       // Obs is at x: 100..200, y: 160..240 directly under GW1 (x: 100..150, y: 100..150)
-      // Join1 is at x: 250
+      // Other sits directly above Join1 (x: 245..305, y: 155..195) blocking join alignment
       // No parallel node exists with x >= 200 and < 250, so targetX is undefined
       const result: AlignableScopeResult = {
         width: 400,
@@ -743,12 +743,26 @@ describe('path-alignment unit tests', () => {
           { element: gw, bounds: { x: 100, y: 100, width: 50, height: 50 } },
           { element: join, bounds: { x: 250, y: 200, width: 50, height: 50 } },
           { element: obs, bounds: { x: 100, y: 160, width: 100, height: 80 } },
+          { element: other, bounds: { x: 250, y: 155, width: 60, height: 40 } },
           { element: fail, bounds: { x: 180, y: 100, width: 100, height: 80 } },
         ],
       };
 
       const res = alignIntraProcessBranches({ process, result });
       expect(res).toBe(false);
+
+      // Subcase: Join1 sits directly below GW1 (joinAlignedX === gBounds.x)
+      const directResult: AlignableScopeResult = {
+        width: 400,
+        minX: 100,
+        shapes: [
+          { element: gw, bounds: { x: 100, y: 100, width: 50, height: 50 } },
+          { element: join, bounds: { x: 100, y: 260, width: 50, height: 50 } },
+          { element: obs, bounds: { x: 100, y: 160, width: 100, height: 80 } },
+          { element: fail, bounds: { x: 180, y: 100, width: 100, height: 80 } },
+        ],
+      };
+      expect(alignIntraProcessBranches({ process, result: directResult })).toBe(false);
     });
 
     it('returns false when shift exceeds join node slack boundary', () => {
@@ -914,14 +928,71 @@ describe('path-alignment unit tests', () => {
 
       const res = alignIntraProcessBranches({ process, result });
       expect(res).toBe(true);
-      expect(result.shapes[0].bounds.x).toBe(300);
+      expect(result.shapes[0].bounds.x).toBe(600);
 
       const shapeMap = new Map<string, any>();
       for (const s of result.shapes) {
         shapeMap.set(s.element.id, s.bounds);
       }
-      expect(shapeMap.get('BE_Fail')?.x).toBe(412);
+      expect(shapeMap.get('BE_Fail')?.x).toBe(712);
       expect(boxesOverlap(shapeMap.get('BE_Fail'), shapeMap.get('Fail'))).toBe(true);
+    });
+
+    it('falls back to next parallel column when join alignment corridor or row is blocked', () => {
+      const gw = { id: 'GW1', $type: 'bpmn:ExclusiveGateway' };
+      const join = { id: 'Join1', $type: 'bpmn:ExclusiveGateway' };
+      const obs = { id: 'Obs', $type: 'bpmn:Task' };
+      const col1 = { id: 'Col1', $type: 'bpmn:Task' };
+      const joinBlocker = { id: 'JoinBlocker', $type: 'bpmn:Task' };
+      const rowBlocker = { id: 'RowBlocker', $type: 'bpmn:Task' };
+      const fail = { id: 'Fail', $type: 'bpmn:Task' };
+
+      const process = {
+        flowElements: [
+          gw,
+          join,
+          obs,
+          col1,
+          joinBlocker,
+          rowBlocker,
+          fail,
+          { $type: 'bpmn:SequenceFlow', id: 'F_Join', sourceRef: 'GW1', targetRef: 'Join1' },
+          { $type: 'bpmn:SequenceFlow', id: 'F_JoinObs', sourceRef: 'Obs', targetRef: 'Join1' },
+          { $type: 'bpmn:SequenceFlow', id: 'F_Fail', sourceRef: 'GW1', targetRef: 'Fail' },
+        ],
+      };
+
+      // Subcase 1: join corridor occupied by JoinBlocker, falls back to col1 at x=300
+      const resCorridorBlocked: AlignableScopeResult = {
+        width: 800,
+        minX: 100,
+        shapes: [
+          { element: gw, bounds: { x: 100, y: 100, width: 50, height: 50 } },
+          { element: join, bounds: { x: 600, y: 200, width: 50, height: 50 } },
+          { element: obs, bounds: { x: 100, y: 160, width: 100, height: 80 } },
+          { element: col1, bounds: { x: 300, y: 160, width: 100, height: 80 } },
+          { element: joinBlocker, bounds: { x: 580, y: 155, width: 80, height: 40 } },
+          { element: fail, bounds: { x: 180, y: 100, width: 80, height: 50 } },
+        ],
+      };
+      expect(alignIntraProcessBranches({ process, result: resCorridorBlocked })).toBe(true);
+      expect(resCorridorBlocked.shapes[0].bounds.x).toBe(300);
+
+      // Subcase 2: RowBlocker in the gateway's horizontal band between col1 (x=300+fail) and join (x=650)
+      const resRowBlocked: AlignableScopeResult = {
+        width: 800,
+        minX: 100,
+        shapes: [
+          { element: gw, bounds: { x: 100, y: 100, width: 50, height: 50 } },
+          { element: join, bounds: { x: 600, y: 200, width: 50, height: 50 } },
+          { element: obs, bounds: { x: 100, y: 160, width: 100, height: 80 } },
+          { element: col1, bounds: { x: 300, y: 160, width: 100, height: 80 } },
+          { element: rowBlocker, bounds: { x: 480, y: 100, width: 80, height: 50 } },
+          { element: fail, bounds: { x: 180, y: 100, width: 80, height: 50 } },
+        ],
+      };
+      expect(alignIntraProcessBranches({ process, result: resRowBlocked })).toBe(true);
+      expect(resRowBlocked.shapes[0].bounds.x).toBe(300);
     });
 
     it("shifts a shifted subprocess's descendant shapes along with it", () => {
@@ -1177,10 +1248,10 @@ describe('path-alignment unit tests', () => {
         allShapesMap,
       });
 
-      // deltaX = 360 - 200 = 160; subprocess and its nested descendants all move together.
-      expect(allShapesMap.get('Sub_Branch')?.x).toBe(360);
-      expect(allShapesMap.get('T_Nested')?.x).toBe(380);
-      expect(allShapesMap.get('Note_Nested')?.x).toBe(490);
+      // GW_Split aligns directly above GW_Join at x=700 (deltaX = 500)
+      expect(allShapesMap.get('Sub_Branch')?.x).toBe(700);
+      expect(allShapesMap.get('T_Nested')?.x).toBe(720);
+      expect(allShapesMap.get('Note_Nested')?.x).toBe(830);
     });
 
     it('aligns bpmn:AdHocSubProcess nodes, children, and boundary events in collaborations', () => {
@@ -1335,8 +1406,8 @@ describe('path-alignment unit tests', () => {
       for (const s of intraResult.shapes) {
         intraById.set(s.element.id, s.bounds);
       }
-      expect(intraById.get('T_Branch').x).toBe(360);
-      expect(intraById.get('Note_Branch').x).toBe(360);
+      expect(intraById.get('T_Branch').x).toBe(700);
+      expect(intraById.get('Note_Branch').x).toBe(700);
     });
 
     it('ignores unreferenced root processes when laying out a collaboration', async () => {

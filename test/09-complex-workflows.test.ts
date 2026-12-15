@@ -87,6 +87,26 @@ describe('Iteration 9: Complex Workflows & High-Density Architectures', () => {
     ].map((m) => Number(m[1]));
     expect(Math.max(...retryWaypoints)).toBe(Number(backorder[1]) + Number(backorder[2]) + 20);
 
+    // Gateway_Payment aligns horizontally with Join_Parallel so F_Pay_OK drops straight down
+    const paymentGw =
+      /bpmnElement="Gateway_Payment"[^>]*>\s*<dc:Bounds x="([\d.-]+)" y="[\d.-]+" width="([\d.-]+)"/.exec(
+        resultXml
+      )!;
+    const syncJoin =
+      /bpmnElement="Join_Parallel"[^>]*>\s*<dc:Bounds x="([\d.-]+)" y="[\d.-]+" width="([\d.-]+)"/.exec(
+        resultXml
+      )!;
+    const payCenterX = Number(paymentGw[1]) + Number(paymentGw[2]) / 2;
+    const joinCenterX = Number(syncJoin[1]) + Number(syncJoin[2]) / 2;
+    expect(Math.abs(payCenterX - joinCenterX)).toBeLessThanOrEqual(1);
+
+    const payOkWaypoints = [
+      .../bpmnElement="F_Pay_OK"[^>]*>([\s\S]*?)<\/bpmndi:BPMNEdge>/
+        .exec(resultXml)![1]
+        .matchAll(/<di:waypoint x="([\d.-]+)" y="([\d.-]+)"/g),
+    ];
+    expect(payOkWaypoints).toHaveLength(2);
+
     expectSnapshotMatch(resultXml, '09-order-fulfillment');
   });
 

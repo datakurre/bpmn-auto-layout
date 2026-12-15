@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:collaboration id="Collaboration_1">
+    <bpmn:participant id="Pool_Main" name="Order Processing" processRef="Proc_Main" />
+  </bpmn:collaboration>
+  <bpmn:process id="Proc_Main" isExecutable="false">
+    <bpmn:laneSet id="Proc_Main_LaneSet">
+      <bpmn:lane id="Lane_FrontOffice" name="Front Office">
+        <bpmn:flowNodeRef>Start_1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Merge_Draft</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Draft</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Split_Review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Amend</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Approve</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_BackOffice" name="Accounts Payable">
+        <bpmn:flowNodeRef>Task_Settle</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_1</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start_1" name="Received" />
+    <bpmn:exclusiveGateway id="Merge_Draft" name="Entry" />
+    <bpmn:task id="Task_Draft" name="Draft Request" />
+    <bpmn:exclusiveGateway id="Split_Review" name="Valid?" />
+    <bpmn:task id="Task_Amend" name="Amend Request" />
+    <bpmn:task id="Task_Approve" name="Approve Request" />
+    <bpmn:task id="Task_Settle" name="Settle Invoice" />
+    <bpmn:endEvent id="End_1" name="Settled" />
+    <bpmn:sequenceFlow id="F1" sourceRef="Start_1" targetRef="Merge_Draft" />
+    <bpmn:sequenceFlow id="F2" sourceRef="Merge_Draft" targetRef="Task_Draft" />
+    <bpmn:sequenceFlow id="F3" sourceRef="Task_Draft" targetRef="Split_Review" />
+    <bpmn:sequenceFlow id="F_Ok" name="Yes" sourceRef="Split_Review" targetRef="Task_Approve" />
+    <bpmn:sequenceFlow id="F_Rev" name="Revise" sourceRef="Split_Review" targetRef="Task_Amend" />
+    <bpmn:sequenceFlow id="F_Loop" name="Resubmit" sourceRef="Task_Amend" targetRef="Merge_Draft" />
+    <bpmn:sequenceFlow id="F4" sourceRef="Task_Approve" targetRef="Task_Settle" />
+    <bpmn:sequenceFlow id="F5" sourceRef="Task_Settle" targetRef="End_1" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1">
+      <bpmndi:BPMNShape id="Pool_Main_di" bpmnElement="Pool_Main">
+        <dc:Bounds x="100" y="80" width="952" height="490" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_FrontOffice_di" bpmnElement="Lane_FrontOffice">
+        <dc:Bounds x="130" y="80" width="922" height="325" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_BackOffice_di" bpmnElement="Lane_BackOffice">
+        <dc:Bounds x="130" y="405" width="922" height="165" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_1_di" bpmnElement="Start_1">
+        <dc:Bounds x="180" y="127" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="170" y="173" width="52" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Merge_Draft_di" bpmnElement="Merge_Draft">
+        <dc:Bounds x="276" y="120" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="283" y="100" width="32" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Draft_di" bpmnElement="Task_Draft">
+        <dc:Bounds x="386" y="105" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Split_Review_di" bpmnElement="Split_Review">
+        <dc:Bounds x="546" y="120" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="550" y="100" width="38" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Amend_di" bpmnElement="Task_Amend">
+        <dc:Bounds x="656" y="225" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Approve_di" bpmnElement="Task_Approve">
+        <dc:Bounds x="656" y="105" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Settle_di" bpmnElement="Task_Settle">
+        <dc:Bounds x="816" y="465" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_1_di" bpmnElement="End_1">
+        <dc:Bounds x="976" y="487" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="972" y="533" width="40" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2">
+        <di:waypoint x="326" y="145" />
+        <di:waypoint x="386" y="145" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Ok_di" bpmnElement="F_Ok">
+        <di:waypoint x="596" y="145" />
+        <di:waypoint x="656" y="145" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="614" y="121" width="24" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Rev_di" bpmnElement="F_Rev">
+        <di:waypoint x="571" y="170" />
+        <di:waypoint x="571" y="265" />
+        <di:waypoint x="656" y="265" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="581" y="211" width="40" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1">
+        <di:waypoint x="216" y="145" />
+        <di:waypoint x="276" y="145" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Loop_di" bpmnElement="F_Loop">
+        <di:waypoint x="706" y="305" />
+        <di:waypoint x="706" y="345" />
+        <di:waypoint x="301" y="345" />
+        <di:waypoint x="301" y="170" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="478" y="321" width="52" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F3_di" bpmnElement="F3">
+        <di:waypoint x="486" y="145" />
+        <di:waypoint x="546" y="145" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F4_di" bpmnElement="F4">
+        <di:waypoint x="756" y="145" />
+        <di:waypoint x="786" y="145" />
+        <di:waypoint x="786" y="505" />
+        <di:waypoint x="816" y="505" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F5_di" bpmnElement="F5">
+        <di:waypoint x="916" y="505" />
+        <di:waypoint x="976" y="505" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

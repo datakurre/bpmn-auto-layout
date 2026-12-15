@@ -94,7 +94,7 @@
         <di:waypoint x="676" y="260" />
         <di:waypoint x="736" y="260" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="675" y="236" width="62" height="14" />
+          <dc:Bounds x="669" y="292" width="62" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_Rejected_di" bpmnElement="Flow_Rejected">

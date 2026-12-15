@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="Process_1" isExecutable="false">
+    <bpmn:startEvent id="Start_1" name="Start" />
+    <bpmn:task id="Task_Draft" name="Draft Request" />
+    <bpmn:exclusiveGateway id="Split_Tier" name="Priority&#10;Tier?" />
+    <bpmn:task id="Task_Vip" name="VIP Express" />
+    <bpmn:task id="Task_Std" name="Standard Flow" />
+    <bpmn:task id="Task_Custom" name="Custom Flow" />
+    <bpmn:task id="Task_Inc" name="Incomplete" />
+    <bpmn:exclusiveGateway id="Join_Tier" name="Done" />
+    <bpmn:endEvent id="End_1" name="Complete" />
+    <bpmn:sequenceFlow id="F_Start" sourceRef="Start_1" targetRef="Task_Draft" />
+    <bpmn:sequenceFlow id="F_ToSplit" sourceRef="Task_Draft" targetRef="Split_Tier" />
+    <bpmn:sequenceFlow id="F_Vip" name="VIP Express" sourceRef="Split_Tier" targetRef="Task_Vip" />
+    <bpmn:sequenceFlow id="F_Std" name="Standard" sourceRef="Split_Tier" targetRef="Task_Std" />
+    <bpmn:sequenceFlow id="F_Custom" name="Enterprise Custom" sourceRef="Split_Tier" targetRef="Task_Custom" />
+    <bpmn:sequenceFlow id="F_Inc" name="Incomplete" sourceRef="Split_Tier" targetRef="Task_Inc" />
+    <bpmn:sequenceFlow id="J1" sourceRef="Task_Vip" targetRef="Join_Tier" />
+    <bpmn:sequenceFlow id="J2" sourceRef="Task_Std" targetRef="Join_Tier" />
+    <bpmn:sequenceFlow id="J3" sourceRef="Task_Custom" targetRef="Join_Tier" />
+    <bpmn:sequenceFlow id="J4" sourceRef="Task_Inc" targetRef="Join_Tier" />
+    <bpmn:sequenceFlow id="F_End" sourceRef="Join_Tier" targetRef="End_1" />
+    <bpmn:textAnnotation id="Note_Policy">
+      <bpmn:text>Orders above $25k require CFO countersignature</bpmn:text>
+    </bpmn:textAnnotation>
+    <bpmn:association id="Assoc_Policy" sourceRef="Note_Policy" targetRef="Task_Draft" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Process_1">
+      <bpmndi:BPMNShape id="Start_1_di" bpmnElement="Start_1">
+        <dc:Bounds x="100" y="162" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="102" y="208" width="28" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Draft_di" bpmnElement="Task_Draft">
+        <dc:Bounds x="196" y="140" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Split_Tier_di" bpmnElement="Split_Tier">
+        <dc:Bounds x="356" y="155" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="323" y="138" width="42" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Vip_di" bpmnElement="Task_Vip">
+        <dc:Bounds x="466" y="20" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Std_di" bpmnElement="Task_Std">
+        <dc:Bounds x="466" y="140" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Custom_di" bpmnElement="Task_Custom">
+        <dc:Bounds x="466" y="260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Inc_di" bpmnElement="Task_Inc">
+        <dc:Bounds x="466" y="380" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Join_Tier_di" bpmnElement="Join_Tier">
+        <dc:Bounds x="626" y="275" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="663" y="272" width="30" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_1_di" bpmnElement="End_1">
+        <dc:Bounds x="736" y="282" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="726" y="328" width="52" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Note_Policy_di" bpmnElement="Note_Policy">
+        <dc:Bounds x="185" y="52" width="122" height="58" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F_Vip_di" bpmnElement="F_Vip">
+        <di:waypoint x="381" y="155" />
+        <di:waypoint x="381" y="60" />
+        <di:waypoint x="466" y="60" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="391" y="101" width="68" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Std_di" bpmnElement="F_Std">
+        <di:waypoint x="406" y="180" />
+        <di:waypoint x="466" y="180" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="411" y="156" width="50" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Custom_di" bpmnElement="F_Custom">
+        <di:waypoint x="394" y="192" />
+        <di:waypoint x="440" y="192" />
+        <di:waypoint x="440" y="300" />
+        <di:waypoint x="466" y="300" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="450" y="239" width="98" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Inc_di" bpmnElement="F_Inc">
+        <di:waypoint x="381" y="205" />
+        <di:waypoint x="381" y="420" />
+        <di:waypoint x="466" y="420" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="391" y="306" width="60" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_End_di" bpmnElement="F_End">
+        <di:waypoint x="676" y="300" />
+        <di:waypoint x="736" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_ToSplit_di" bpmnElement="F_ToSplit">
+        <di:waypoint x="296" y="180" />
+        <di:waypoint x="356" y="180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="J1_di" bpmnElement="J1">
+        <di:waypoint x="566" y="60" />
+        <di:waypoint x="651" y="60" />
+        <di:waypoint x="651" y="275" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="J2_di" bpmnElement="J2">
+        <di:waypoint x="566" y="180" />
+        <di:waypoint x="592" y="180" />
+        <di:waypoint x="592" y="288" />
+        <di:waypoint x="638" y="288" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="J3_di" bpmnElement="J3">
+        <di:waypoint x="566" y="300" />
+        <di:waypoint x="626" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="J4_di" bpmnElement="J4">
+        <di:waypoint x="566" y="420" />
+        <di:waypoint x="651" y="420" />
+        <di:waypoint x="651" y="325" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Start_di" bpmnElement="F_Start">
+        <di:waypoint x="136" y="180" />
+        <di:waypoint x="196" y="180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Assoc_Policy_di" bpmnElement="Assoc_Policy">
+        <di:waypoint x="246" y="110" />
+        <di:waypoint x="246" y="140" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

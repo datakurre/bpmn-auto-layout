@@ -1,0 +1,229 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:collaboration id="Collaboration_1">
+    <bpmn:participant id="Pool_Main" name="Customer Procurement" processRef="Proc_Main" />
+  </bpmn:collaboration>
+  <bpmn:process id="Proc_Main" isExecutable="false">
+    <bpmn:laneSet id="Proc_Main_LaneSet">
+      <bpmn:lane id="Lane_Main" name="Procurement">
+        <bpmn:flowNodeRef>Start_1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Merge_Revise</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Submit</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Gw_Wait</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Catch_Confirm</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Fork_Settle</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Ship</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Join_All</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Main</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Catch_Revise</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Edit</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Catch_Timeout</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Escalate</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Timeout</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_AP" name="Accounts Payable">
+        <bpmn:flowNodeRef>Task_Bill</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start_1" name="Start" />
+    <bpmn:exclusiveGateway id="Merge_Revise" name="Draft Entry" />
+    <bpmn:task id="Task_Submit" name="Submit Order" />
+    <bpmn:eventBasedGateway id="Gw_Wait" name="Await&#10;Vendor" />
+    <bpmn:intermediateCatchEvent id="Catch_Confirm" name="Confirmed">
+      <bpmn:messageEventDefinition />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:parallelGateway id="Fork_Settle" name="Fork Settle" />
+    <bpmn:task id="Task_Ship" name="Receive Goods" />
+    <bpmn:task id="Task_Bill" name="Process Invoice" />
+    <bpmn:parallelGateway id="Join_All" name="Sync" />
+    <bpmn:endEvent id="End_Main" name="Completed" />
+    <bpmn:intermediateCatchEvent id="Catch_Revise" name="Revision Needed">
+      <bpmn:messageEventDefinition />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:task id="Task_Edit" name="Amend Order" />
+    <bpmn:intermediateCatchEvent id="Catch_Timeout" name="48h Timer">
+      <bpmn:timerEventDefinition />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:task id="Task_Escalate" name="Send Escalation" />
+    <bpmn:endEvent id="End_Timeout" name="Escalated" />
+    <bpmn:sequenceFlow id="F1" sourceRef="Start_1" targetRef="Merge_Revise" />
+    <bpmn:sequenceFlow id="F2" sourceRef="Merge_Revise" targetRef="Task_Submit" />
+    <bpmn:sequenceFlow id="F3" sourceRef="Task_Submit" targetRef="Gw_Wait" />
+    <bpmn:sequenceFlow id="F_WaitConfirm" sourceRef="Gw_Wait" targetRef="Catch_Confirm" />
+    <bpmn:sequenceFlow id="F_ConfirmFork" sourceRef="Catch_Confirm" targetRef="Fork_Settle" />
+    <bpmn:sequenceFlow id="F_Ship" sourceRef="Fork_Settle" targetRef="Task_Ship" />
+    <bpmn:sequenceFlow id="F_ToAP" sourceRef="Fork_Settle" targetRef="Task_Bill" />
+    <bpmn:sequenceFlow id="F_ShipJoin" sourceRef="Task_Ship" targetRef="Join_All" />
+    <bpmn:sequenceFlow id="F_APJoin" sourceRef="Task_Bill" targetRef="Join_All" />
+    <bpmn:sequenceFlow id="F_EndMain" sourceRef="Join_All" targetRef="End_Main" />
+    <bpmn:sequenceFlow id="F_WaitRevise" sourceRef="Gw_Wait" targetRef="Catch_Revise" />
+    <bpmn:sequenceFlow id="F_ReviseEdit" sourceRef="Catch_Revise" targetRef="Task_Edit" />
+    <bpmn:sequenceFlow id="F_Loop" name="Resubmit" sourceRef="Task_Edit" targetRef="Merge_Revise" />
+    <bpmn:sequenceFlow id="F_WaitTimeout" sourceRef="Gw_Wait" targetRef="Catch_Timeout" />
+    <bpmn:sequenceFlow id="F_TimeoutEsc" sourceRef="Catch_Timeout" targetRef="Task_Escalate" />
+    <bpmn:sequenceFlow id="F_TimeoutEnd" sourceRef="Task_Escalate" targetRef="End_Timeout" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1">
+      <bpmndi:BPMNShape id="Pool_Main_di" bpmnElement="Pool_Main">
+        <dc:Bounds x="100" y="80" width="1158" height="610" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Main_di" bpmnElement="Lane_Main">
+        <dc:Bounds x="130" y="80" width="1128" height="445" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_AP_di" bpmnElement="Lane_AP">
+        <dc:Bounds x="130" y="525" width="1128" height="165" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_1_di" bpmnElement="Start_1">
+        <dc:Bounds x="180" y="247" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="182" y="293" width="28" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Merge_Revise_di" bpmnElement="Merge_Revise">
+        <dc:Bounds x="276" y="240" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="272" y="220" width="58" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Submit_di" bpmnElement="Task_Submit">
+        <dc:Bounds x="386" y="225" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gw_Wait_di" bpmnElement="Gw_Wait">
+        <dc:Bounds x="546" y="240" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="583" y="223" width="40" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Catch_Confirm_di" bpmnElement="Catch_Confirm">
+        <dc:Bounds x="656" y="247" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="644" y="293" width="56" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Fork_Settle_di" bpmnElement="Fork_Settle">
+        <dc:Bounds x="777" y="240" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="771" y="220" width="62" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Ship_di" bpmnElement="Task_Ship">
+        <dc:Bounds x="912" y="225" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Bill_di" bpmnElement="Task_Bill">
+        <dc:Bounds x="912" y="585" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Join_All_di" bpmnElement="Join_All">
+        <dc:Bounds x="1072" y="240" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1080" y="220" width="30" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Main_di" bpmnElement="End_Main">
+        <dc:Bounds x="1182" y="247" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1169" y="293" width="58" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Catch_Revise_di" bpmnElement="Catch_Revise">
+        <dc:Bounds x="656" y="367" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="629" y="413" width="90" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Edit_di" bpmnElement="Task_Edit">
+        <dc:Bounds x="752" y="345" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Catch_Timeout_di" bpmnElement="Catch_Timeout">
+        <dc:Bounds x="656" y="127" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="646" y="173" width="56" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Escalate_di" bpmnElement="Task_Escalate">
+        <dc:Bounds x="752" y="105" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Timeout_di" bpmnElement="End_Timeout">
+        <dc:Bounds x="944" y="127" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="932" y="173" width="56" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2">
+        <di:waypoint x="326" y="265" />
+        <di:waypoint x="386" y="265" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_WaitConfirm_di" bpmnElement="F_WaitConfirm">
+        <di:waypoint x="596" y="265" />
+        <di:waypoint x="656" y="265" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_WaitRevise_di" bpmnElement="F_WaitRevise">
+        <di:waypoint x="571" y="290" />
+        <di:waypoint x="571" y="385" />
+        <di:waypoint x="656" y="385" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_WaitTimeout_di" bpmnElement="F_WaitTimeout">
+        <di:waypoint x="571" y="240" />
+        <di:waypoint x="571" y="145" />
+        <di:waypoint x="656" y="145" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Ship_di" bpmnElement="F_Ship">
+        <di:waypoint x="827" y="265" />
+        <di:waypoint x="912" y="265" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_ToAP_di" bpmnElement="F_ToAP">
+        <di:waypoint x="802" y="290" />
+        <di:waypoint x="802" y="318" />
+        <di:waypoint x="882" y="318" />
+        <di:waypoint x="882" y="625" />
+        <di:waypoint x="912" y="625" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_EndMain_di" bpmnElement="F_EndMain">
+        <di:waypoint x="1122" y="265" />
+        <di:waypoint x="1182" y="265" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1">
+        <di:waypoint x="216" y="265" />
+        <di:waypoint x="276" y="265" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Loop_di" bpmnElement="F_Loop">
+        <di:waypoint x="802" y="425" />
+        <di:waypoint x="802" y="465" />
+        <di:waypoint x="301" y="465" />
+        <di:waypoint x="301" y="290" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="526" y="441" width="52" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F3_di" bpmnElement="F3">
+        <di:waypoint x="486" y="265" />
+        <di:waypoint x="546" y="265" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_ConfirmFork_di" bpmnElement="F_ConfirmFork">
+        <di:waypoint x="692" y="265" />
+        <di:waypoint x="777" y="265" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_ShipJoin_di" bpmnElement="F_ShipJoin">
+        <di:waypoint x="1012" y="265" />
+        <di:waypoint x="1072" y="265" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_APJoin_di" bpmnElement="F_APJoin">
+        <di:waypoint x="1012" y="625" />
+        <di:waypoint x="1097" y="625" />
+        <di:waypoint x="1097" y="290" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_ReviseEdit_di" bpmnElement="F_ReviseEdit">
+        <di:waypoint x="692" y="385" />
+        <di:waypoint x="752" y="385" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_TimeoutEsc_di" bpmnElement="F_TimeoutEsc">
+        <di:waypoint x="692" y="145" />
+        <di:waypoint x="752" y="145" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_TimeoutEnd_di" bpmnElement="F_TimeoutEnd">
+        <di:waypoint x="852" y="145" />
+        <di:waypoint x="944" y="145" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

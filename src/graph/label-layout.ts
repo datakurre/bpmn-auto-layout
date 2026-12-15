@@ -143,11 +143,25 @@ export function estimateLabelDimensions(text: string): { width: number; height: 
   return { width, height };
 }
 
+function resolveEffectiveAnnotationWidth(text: string, minWidth: number): number {
+  let maxWordW = 0;
+  for (const word of text.trim().split(/\s+/)) {
+    maxWordW = Math.max(maxWordW, estimateWordWidth(word));
+  }
+  const paddedWordW = Math.ceil(maxWordW * 1.15) + 24;
+  let effectiveWidth = Math.max(minWidth, paddedWordW);
+  if (effectiveWidth % 2 !== 0) {
+    effectiveWidth += 1;
+  }
+  return effectiveWidth;
+}
+
 export function estimateTextAnnotationDimensions(text?: string, width = 100): ElementDimension {
   if (!text || text.trim() === '') {
     return { width, height: 30 };
   }
-  const maxLineW = width - 14;
+  const effectiveWidth = resolveEffectiveAnnotationWidth(text, width);
+  const maxLineW = effectiveWidth - 14;
   const rawLines = text.split('\n');
   let totalLines = 0;
   for (const rawLine of rawLines) {
@@ -177,7 +191,7 @@ export function estimateTextAnnotationDimensions(text?: string, width = 100): El
   if (height % 2 !== 0) {
     height += 1;
   }
-  return { width, height };
+  return { width: effectiveWidth, height };
 }
 
 export function generateTextWrapCandidates(text: string): string[] {
@@ -509,12 +523,15 @@ function findBestOrthogonalPlacement(pctx: PlacementContext): PlacementAttempt |
 
 function findBestDiagonalPlacement(pctx: PlacementContext): PlacementAttempt {
   const wrapCandidates = generateTextWrapCandidates(pctx.shape.element.name);
-  const corners: Array<'top-right' | 'bottom-right' | 'top-left' | 'bottom-left'> = [
-    'top-right',
-    'bottom-right',
-    'top-left',
-    'bottom-left',
-  ];
+  const outgoingCount = isGateway(pctx.shape.element)
+    ? pctx.cctx.edges.filter(
+        (e) => (e.element.sourceRef?.id ?? e.element.sourceRef) === pctx.shape.element.id
+      ).length
+    : 0;
+  const corners: Array<'top-right' | 'bottom-right' | 'top-left' | 'bottom-left'> =
+    outgoingCount >= 4
+      ? ['top-left', 'bottom-left', 'top-right', 'bottom-right']
+      : ['top-right', 'bottom-right', 'top-left', 'bottom-left'];
 
   for (const text of wrapCandidates) {
     const dim = estimateLabelDimensions(text);
@@ -732,10 +749,41 @@ function findGapPathLabelPlacement(
   return undefined;
 }
 
+function getSortedSegmentIndices(wps: Point[]): Array<{ index: number; len: number }> {
+  const entries: Array<{ index: number; len: number }> = [];
+  for (let i = 0; i < wps.length - 1; i++) {
+    entries.push({ index: i, len: Math.hypot(wps[i + 1].x - wps[i].x, wps[i + 1].y - wps[i].y) });
+  }
+  entries.sort((a, b) => b.len - a.len);
+  return entries;
+}
+
+function trySegmentLabelPlacement(
+  seg: { p1: Point; p2: Point; margin: number; gap?: VerticalGap },
+  wrapCandidates: string[],
+  cctx: CollisionContext
+): { bounds: Bounds; text: string } | undefined {
+  const isHorizontal = seg.p1.y === seg.p2.y;
+  const sides: Array<'top' | 'bottom' | 'right' | 'left'> = isHorizontal
+    ? ['top', 'bottom']
+    : ['right', 'left'];
+  for (const text of wrapCandidates) {
+    const dim = estimateLabelDimensions(text);
+    const geom: PathLabelGeom = { p1: seg.p1, p2: seg.p2, dim, margin: seg.margin, text };
+    const clearPlacement =
+      (seg.gap && findGapPathLabelPlacement(geom, seg.gap, cctx)) ||
+      findClearPathLabelPlacement(geom, sides, cctx);
+    if (clearPlacement) {
+      return { bounds: clearPlacement, text };
+    }
+  }
+  return undefined;
+}
+
 /**
  * Places a label along the longest segment of a sequence flow or message flow,
- * snapping vertical message-flow labels into the inter-pool gap when clear and
- * updating `edge.element.name` in place.
+ * snapping vertical message-flow labels into the inter-pool gap when clear, trying
+ * secondary segments or wider margins if blocked, and updating `edge.element.name` in place.
  */
 export function layoutPathLabel(
   edge: PlacedEdge,
@@ -749,17 +797,8 @@ export function layoutPathLabel(
   const wrapCandidates = generateTextWrapCandidates(edge.element.name);
   const wps = edge.waypoints;
   const margin = FLOW_LABEL_MARGIN;
-
-  let bestSegIndex = 0;
-  let maxSegLen = 0;
-  for (let i = 0; i < wps.length - 1; i++) {
-    const len = Math.hypot(wps[i + 1].x - wps[i].x, wps[i + 1].y - wps[i].y);
-    if (len > maxSegLen) {
-      maxSegLen = len;
-      bestSegIndex = i;
-    }
-  }
-
+  const sortedSegs = getSortedSegmentIndices(wps);
+  const bestSegIndex = sortedSegs[0].index;
   const p1 = wps[bestSegIndex];
   const p2 = wps[bestSegIndex + 1];
   const isHorizontal = p1.y === p2.y;
@@ -784,16 +823,41 @@ export function layoutPathLabel(
         )
       : undefined;
 
-  for (const text of wrapCandidates) {
-    const dim = estimateLabelDimensions(text);
-    const geom: PathLabelGeom = { p1, p2, dim, margin, text };
-    const clearPlacement =
-      (gap && findGapPathLabelPlacement(geom, gap, cctx)) ||
-      findClearPathLabelPlacement(geom, sides, cctx);
-    if (clearPlacement) {
-      edge.labelBounds = clearPlacement;
-      edge.element.name = text;
-      placedLabels.push(clearPlacement);
+  const primary = trySegmentLabelPlacement({ p1, p2, margin, gap }, wrapCandidates, cctx);
+  if (primary) {
+    edge.labelBounds = primary.bounds;
+    edge.element.name = primary.text;
+    placedLabels.push(primary.bounds);
+    return;
+  }
+
+  for (const segEntry of sortedSegs.slice(1)) {
+    if (segEntry.len < 40) {
+      continue;
+    }
+    const segHit = trySegmentLabelPlacement(
+      { p1: wps[segEntry.index], p2: wps[segEntry.index + 1], margin },
+      wrapCandidates,
+      cctx
+    );
+    if (segHit) {
+      edge.labelBounds = segHit.bounds;
+      edge.element.name = segHit.text;
+      placedLabels.push(segHit.bounds);
+      return;
+    }
+  }
+
+  for (const extraMargin of [margin + 12, margin + 22]) {
+    const paddedHit = trySegmentLabelPlacement(
+      { p1, p2, margin: extraMargin },
+      wrapCandidates,
+      cctx
+    );
+    if (paddedHit) {
+      edge.labelBounds = paddedHit.bounds;
+      edge.element.name = paddedHit.text;
+      placedLabels.push(paddedHit.bounds);
       return;
     }
   }

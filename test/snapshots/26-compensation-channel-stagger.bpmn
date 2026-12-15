@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="Process_1" isExecutable="false">
+    <bpmn:startEvent id="Start_1" />
+    <bpmn:task id="Task_Pre" name="Validate Account" />
+    <bpmn:boundaryEvent id="Bnd_CompPre" attachedToRef="Task_Pre">
+      <bpmn:compensateEventDefinition />
+    </bpmn:boundaryEvent>
+    <bpmn:subProcess id="Comp_Pre" name="Rollback Account Validation" isForCompensation="true">
+      <bpmn:startEvent id="CP_Start" />
+      <bpmn:task id="CP_Task" name="Reset Account" />
+      <bpmn:endEvent id="CP_End" />
+      <bpmn:sequenceFlow id="CPF_1" sourceRef="CP_Start" targetRef="CP_Task" />
+      <bpmn:sequenceFlow id="CPF_2" sourceRef="CP_Task" targetRef="CP_End" />
+    </bpmn:subProcess>
+    <bpmn:task id="Task_Hold" name="Authorize Hold" />
+    <bpmn:boundaryEvent id="Bnd_CompHold" attachedToRef="Task_Hold">
+      <bpmn:compensateEventDefinition />
+    </bpmn:boundaryEvent>
+    <bpmn:task id="Comp_ReleaseHold" name="Release Hold" isForCompensation="true" />
+    <bpmn:task id="Task_Capture" name="Capture Funds" />
+    <bpmn:boundaryEvent id="Bnd_CompCapture" attachedToRef="Task_Capture">
+      <bpmn:compensateEventDefinition />
+    </bpmn:boundaryEvent>
+    <bpmn:task id="Comp_Refund" name="Refund Capture" isForCompensation="true" />
+    <bpmn:task id="Task_Post1" name="Post Journal" />
+    <bpmn:task id="Task_Post2" name="Archive Receipt" />
+    <bpmn:endEvent id="End_1" />
+    <bpmn:sequenceFlow id="F0" sourceRef="Start_1" targetRef="Task_Pre" />
+    <bpmn:sequenceFlow id="F1" sourceRef="Task_Pre" targetRef="Task_Hold" />
+    <bpmn:sequenceFlow id="F2" sourceRef="Task_Hold" targetRef="Task_Capture" />
+    <bpmn:sequenceFlow id="F3" sourceRef="Task_Capture" targetRef="Task_Post1" />
+    <bpmn:sequenceFlow id="F4" sourceRef="Task_Post1" targetRef="Task_Post2" />
+    <bpmn:sequenceFlow id="F5" sourceRef="Task_Post2" targetRef="End_1" />
+    <bpmn:association id="Assoc_Pre" sourceRef="Bnd_CompPre" targetRef="Comp_Pre" />
+    <bpmn:association id="Assoc_Hold" sourceRef="Bnd_CompHold" targetRef="Comp_ReleaseHold" />
+    <bpmn:association id="Assoc_Capture" sourceRef="Bnd_CompCapture" targetRef="Comp_Refund" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Process_1">
+      <bpmndi:BPMNShape id="Start_1_di" bpmnElement="Start_1">
+        <dc:Bounds x="100" y="122" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Pre_di" bpmnElement="Task_Pre">
+        <dc:Bounds x="196" y="100" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Hold_di" bpmnElement="Task_Hold">
+        <dc:Bounds x="356" y="100" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Capture_di" bpmnElement="Task_Capture">
+        <dc:Bounds x="516" y="100" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Post1_di" bpmnElement="Task_Post1">
+        <dc:Bounds x="676" y="100" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Post2_di" bpmnElement="Task_Post2">
+        <dc:Bounds x="836" y="100" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_1_di" bpmnElement="End_1">
+        <dc:Bounds x="996" y="122" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Bnd_CompPre_di" bpmnElement="Bnd_CompPre">
+        <dc:Bounds x="228" y="162" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Bnd_CompHold_di" bpmnElement="Bnd_CompHold">
+        <dc:Bounds x="388" y="162" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Bnd_CompCapture_di" bpmnElement="Bnd_CompCapture">
+        <dc:Bounds x="548" y="162" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Comp_Pre_di" bpmnElement="Comp_Pre" isExpanded="true">
+        <dc:Bounds x="228" y="258" width="352" height="160" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CP_Start_di" bpmnElement="CP_Start">
+        <dc:Bounds x="258" y="315" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CP_Task_di" bpmnElement="CP_Task">
+        <dc:Bounds x="354" y="293" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CP_End_di" bpmnElement="CP_End">
+        <dc:Bounds x="514" y="315" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Comp_ReleaseHold_di" bpmnElement="Comp_ReleaseHold">
+        <dc:Bounds x="620" y="258" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Comp_Refund_di" bpmnElement="Comp_Refund">
+        <dc:Bounds x="760" y="258" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F0_di" bpmnElement="F0">
+        <di:waypoint x="136" y="140" />
+        <di:waypoint x="196" y="140" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1">
+        <di:waypoint x="296" y="140" />
+        <di:waypoint x="356" y="140" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F2_di" bpmnElement="F2">
+        <di:waypoint x="456" y="140" />
+        <di:waypoint x="516" y="140" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F3_di" bpmnElement="F3">
+        <di:waypoint x="616" y="140" />
+        <di:waypoint x="676" y="140" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F4_di" bpmnElement="F4">
+        <di:waypoint x="776" y="140" />
+        <di:waypoint x="836" y="140" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F5_di" bpmnElement="F5">
+        <di:waypoint x="936" y="140" />
+        <di:waypoint x="996" y="140" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Assoc_Pre_di" bpmnElement="Assoc_Pre">
+        <di:waypoint x="246" y="198" />
+        <di:waypoint x="246" y="258" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Assoc_Hold_di" bpmnElement="Assoc_Hold">
+        <di:waypoint x="406" y="198" />
+        <di:waypoint x="406" y="228" />
+        <di:waypoint x="670" y="228" />
+        <di:waypoint x="670" y="258" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Assoc_Capture_di" bpmnElement="Assoc_Capture">
+        <di:waypoint x="566" y="198" />
+        <di:waypoint x="566" y="242" />
+        <di:waypoint x="810" y="242" />
+        <di:waypoint x="810" y="258" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CPF_1_di" bpmnElement="CPF_1">
+        <di:waypoint x="294" y="333" />
+        <di:waypoint x="354" y="333" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CPF_2_di" bpmnElement="CPF_2">
+        <di:waypoint x="454" y="333" />
+        <di:waypoint x="514" y="333" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

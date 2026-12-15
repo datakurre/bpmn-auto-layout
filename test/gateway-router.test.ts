@@ -195,11 +195,11 @@ describe('gateway-router', () => {
       const ptsBottom = routeMap.get('Flow_Below2')!;
       expect(ptsBottom[0]).toEqual({ x: 225, y: 250 });
 
-      // Above2 and Below1 get Right port with staggered stepX offsets
+      // Above2 and Below1 get staggered Right diamond-perimeter ports and stepX offsets
       const ptsR1 = routeMap.get('Flow_Above2')!;
       const ptsR2 = routeMap.get('Flow_Below1')!;
-      expect(ptsR1[0]).toEqual({ x: 250, y: 225 });
-      expect(ptsR2[0]).toEqual({ x: 250, y: 225 });
+      expect(ptsR1[0]).toEqual({ x: 238, y: 213 });
+      expect(ptsR2[0]).toEqual({ x: 238, y: 237 });
       expect(ptsR2[1].x).toBeGreaterThan(ptsR1[1].x);
     });
 
@@ -561,7 +561,8 @@ describe('gateway-router', () => {
         usedPorts,
       });
       const pts = routeMap.get('Flow_ToBottom')!;
-      expect(pts[1].x).toBe(350);
+      expect(pts[0]).toEqual({ x: 238, y: 213 });
+      expect(pts[1].x).toBe(344);
     });
 
     it('routes direct right flow using collinear flow midpoint when collinear flow exists', () => {
@@ -578,7 +579,8 @@ describe('gateway-router', () => {
         usedPorts,
       });
       const pts = routeMap.get('Flow_Direct')!;
-      expect(pts[1].x).toBe(360);
+      expect(pts[0]).toEqual({ x: 238, y: 237 });
+      expect(pts[1].x).toBe(354);
     });
   });
 
@@ -704,11 +706,11 @@ describe('gateway-router', () => {
       const ptsBottom = routes.get('Flow_Below2')!;
       expect(ptsBottom[2]).toEqual({ x: 375, y: 250 });
 
-      // Above2 and Below1 get Left port with staggered stepX offsets
+      // Above2 and Below1 get staggered Left diamond-perimeter ports and stepX offsets
       const ptsL1 = routes.get('Flow_Above2')!;
       const ptsL2 = routes.get('Flow_Below1')!;
-      expect(ptsL1[3]).toEqual({ x: 350, y: 225 });
-      expect(ptsL2[3]).toEqual({ x: 350, y: 225 });
+      expect(ptsL1[3]).toEqual({ x: 362, y: 213 });
+      expect(ptsL2[3]).toEqual({ x: 362, y: 237 });
       expect(ptsL2[1].x).toBeLessThan(ptsL1[1].x);
     });
 
@@ -761,8 +763,8 @@ describe('gateway-router', () => {
 
       const ptsTop = routes.get('Flow_Above')!;
       const ptsBottom = routes.get('Flow_Below')!;
-      expect(ptsTop[3]).toEqual({ x: 200, y: 225 });
-      expect(ptsBottom[3]).toEqual({ x: 200, y: 225 });
+      expect(ptsTop[3]).toEqual({ x: 212, y: 213 });
+      expect(ptsBottom[3]).toEqual({ x: 212, y: 237 });
     });
 
     it('routes sources above and below when allBounds is omitted', () => {
@@ -1193,6 +1195,78 @@ describe('gateway-router', () => {
         obstacles: [{ x: 300, y: 130, width: 50, height: 40 }],
       });
       expect(step).toBe(130);
+    });
+
+    it('staggers multiple center and same-side surplus right flows along the diamond face', () => {
+      const flows: GatewayFlowInfo[] = [
+        { flow: { id: 'F_C1' }, targetBounds: { x: 400, y: 185, width: 100, height: 80 } },
+        { flow: { id: 'F_C2' }, targetBounds: { x: 400, y: 185, width: 100, height: 80 } },
+        { flow: { id: 'F_C3' }, targetBounds: { x: 400, y: 185, width: 100, height: 80 } },
+        { flow: { id: 'F_A1' }, targetBounds: { x: 400, y: 20, width: 100, height: 80 } },
+        { flow: { id: 'F_A2' }, targetBounds: { x: 400, y: 110, width: 100, height: 80 } },
+        { flow: { id: 'F_B1' }, targetBounds: { x: 400, y: 380, width: 100, height: 80 } },
+        { flow: { id: 'F_B2' }, targetBounds: { x: 400, y: 290, width: 100, height: 80 } },
+      ];
+      const usedPorts = new Set<'top' | 'bottom' | 'left' | 'right'>(['top', 'bottom']);
+      const routeMap = routeGatewayOutgoingEdges(flows, {
+        gatewayBounds: gwBounds,
+        usedPorts,
+      });
+      expect(routeMap.get('F_C1')![0]).toEqual({ x: 250, y: 225 });
+      expect(routeMap.get('F_C2')![0].y).toBe(233);
+      expect(routeMap.get('F_C3')![0].y).toBe(217);
+      expect(routeMap.get('F_A1')![0].y).toBe(209);
+      expect(routeMap.get('F_A2')![0].y).toBe(217);
+      expect(routeMap.get('F_B1')![0].y).toBe(241);
+      expect(routeMap.get('F_B2')![0].y).toBe(233);
+    });
+
+    it('offsets horizontal left-center feedback entry onto lower diamond face when unblocked, and falls back when blocked', () => {
+      const gw: Bounds = { x: 400, y: 200, width: 50, height: 50 };
+      const forwardSrc: Bounds = { x: 200, y: 200, width: 50, height: 50 };
+      const belowSrc: Bounds = { x: 600, y: 350, width: 100, height: 80 };
+      const belowBlocker: Bounds = { x: 400, y: 260, width: 50, height: 80 };
+
+      // 1. Unblocked lower-left dock
+      const unblockedRes = routeGatewayIncomingEdges(
+        [
+          { flow: { id: 'F_Fwd1' }, sourceBounds: forwardSrc },
+          { flow: { id: 'F_FbClear' }, sourceBounds: belowSrc, isFeedback: true },
+        ],
+        {
+          gatewayBounds: gw,
+          allBounds: [gw, forwardSrc, belowSrc, belowBlocker],
+        }
+      );
+      const ptsClear = unblockedRes.routes.get('F_FbClear')!;
+      expect(ptsClear[ptsClear.length - 1]).toEqual({ x: 412, y: 237 });
+
+      // 2. Blocked lower-left dock falls back to original center-left port
+      const blockerAtDock: Bounds = { x: 385, y: 230, width: 10, height: 15 };
+      const blockedRes = routeGatewayIncomingEdges(
+        [
+          { flow: { id: 'F_Fwd2' }, sourceBounds: forwardSrc },
+          { flow: { id: 'F_FbBlocked' }, sourceBounds: belowSrc, isFeedback: true },
+        ],
+        {
+          gatewayBounds: gw,
+          allBounds: [gw, forwardSrc, belowSrc, belowBlocker, blockerAtDock],
+        }
+      );
+      const ptsBlocked = blockedRes.routes.get('F_FbBlocked')!;
+      expect(ptsBlocked[ptsBlocked.length - 1]).toEqual({ x: 400, y: 225 });
+
+      // 3. Pre-existing left port also triggers feedback left-port offsetting even with no forward left flows
+      const preExistingRes = routeGatewayIncomingEdges(
+        [{ flow: { id: 'F_FbPre' }, sourceBounds: belowSrc, isFeedback: true }],
+        {
+          gatewayBounds: gw,
+          allBounds: [gw, belowSrc, belowBlocker],
+          usedPorts: new Set(['left']),
+        }
+      );
+      const ptsPre = preExistingRes.routes.get('F_FbPre')!;
+      expect(ptsPre[ptsPre.length - 1]).toEqual({ x: 412, y: 237 });
     });
   });
 });

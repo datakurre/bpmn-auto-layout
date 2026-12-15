@@ -415,6 +415,17 @@ function sweepRankDummyBarycenter(
   resolveRankCollisions(nodesInRank, ctx.tracks, graph);
 }
 
+function isNodeInLane(
+  node: { id: string; data?: any },
+  lane: number,
+  nodeToLane: Map<string, number>
+): boolean {
+  if (node.data?.isDummy) {
+    return nodeToLane.get(node.id) === lane;
+  }
+  return (nodeToLane.get(node.id) ?? 0) === lane;
+}
+
 /**
  * Assigns local tracks independently per lane (ignoring cross-lane parents), normalizes
  * each lane to start at 0 (reserving an extra track when a lane originates feedback
@@ -433,7 +444,7 @@ function computeLaneAwareTracks(
   const localTracks = new Map<string, number>();
 
   for (let l = 0; l <= maxLane; l++) {
-    const laneNodes = graph.getNodes().filter((n) => (nodeToLane.get(n.id) ?? 0) === l);
+    const laneNodes = graph.getNodes().filter((n) => isNodeInLane(n, l, nodeToLane));
     const ctx: TrackContext = { tracks: localTracks, graph, feedbackEdges, nodeToLane };
 
     for (let r = 0; r <= maxRank; r++) {
@@ -452,7 +463,9 @@ function computeLaneAwareTracks(
           .inEdges(node.id)
           .filter(
             (e) =>
-              !feedbackEdges?.has(e.id) && !isAttachEdge(e) && (nodeToLane.get(e.source) ?? 0) === l
+              !feedbackEdges?.has(e.id) &&
+              !isAttachEdge(e) &&
+              isNodeInLane(graph.getNode(e.source)!, l, nodeToLane)
           );
         localTracks.set(node.id, calculateSingleNodeTrack(node, inEdges, ctx));
       }
@@ -589,6 +602,65 @@ function getSiblingBranchOffset(
   return relPositions[siblingIndex] - relPositions[centerIndex];
 }
 
+function getEdgeVerticalPull(
+  edge: { id: string; target: string },
+  currentLane: number,
+  ctx: TrackContext
+): 'up' | 'down' | 'follow' {
+  const tgtLane = ctx.nodeToLane!.get(edge.target);
+  if (tgtLane !== undefined && tgtLane !== currentLane) {
+    return tgtLane < currentLane ? 'up' : 'down';
+  }
+  if (ctx.feedbackEdges?.has(edge.id)) {
+    return 'down';
+  }
+  return 'follow';
+}
+
+function computeBranchVerticalPull(
+  startNodeId: string,
+  currentLane: number,
+  ctx: TrackContext
+): -1 | 0 | 1 {
+  const queue = [startNodeId];
+  const visited = new Set<string>([startNodeId]);
+  let hasUp = false;
+  let hasDown = false;
+
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    const forwardInDegree = ctx.graph
+      .inEdges(id)
+      .filter((e) => !ctx.feedbackEdges?.has(e.id) && !isAttachEdge(e)).length;
+    if (forwardInDegree > 1) {
+      continue;
+    }
+
+    for (const e of ctx.graph.outEdges(id)) {
+      if (isAttachEdge(e)) {
+        continue;
+      }
+      const pull = getEdgeVerticalPull(e, currentLane, ctx);
+      if (pull === 'up') {
+        hasUp = true;
+      } else if (pull === 'down') {
+        hasDown = true;
+      } else if (!visited.has(e.target)) {
+        visited.add(e.target);
+        queue.push(e.target);
+      }
+    }
+  }
+
+  if (hasUp && !hasDown) {
+    return -1;
+  }
+  if (hasDown && !hasUp) {
+    return 1;
+  }
+  return 0;
+}
+
 function calculateSingleParentTrack(nodeId: string, parentId: string, ctx: TrackContext): number {
   const parentNode = ctx.graph.getNode(parentId);
   if (parentNode?.data?.$type === 'bpmn:BoundaryEvent') {
@@ -600,16 +672,65 @@ function calculateSingleParentTrack(nodeId: string, parentId: string, ctx: Track
     .outEdges(parentId)
     .filter((e) => !ctx.feedbackEdges?.has(e.id) && !isAttachEdge(e));
 
+  const currentLane = ctx.nodeToLane?.get(nodeId);
   if (ctx.nodeToLane) {
-    const currentLane = ctx.nodeToLane.get(nodeId);
     siblings = siblings.filter((e) => ctx.nodeToLane!.get(e.target) === currentLane);
   }
 
   if (siblings.length <= 1) {
     return parentTrack;
   }
-  const siblingIndex = siblings.findIndex((e) => e.target === nodeId);
-  return parentTrack + getSiblingBranchOffset(siblings, siblingIndex, ctx.graph);
+
+  const orderedSiblings =
+    ctx.nodeToLane && currentLane !== undefined
+      ? [...siblings].sort(
+          (a, b) =>
+            computeBranchVerticalPull(a.target, currentLane, ctx) -
+            computeBranchVerticalPull(b.target, currentLane, ctx)
+        )
+      : siblings;
+  const siblingIndex = orderedSiblings.findIndex((e) => e.target === nodeId);
+  return parentTrack + getSiblingBranchOffset(orderedSiblings, siblingIndex, ctx.graph);
+}
+
+function getBoundaryHostId(nodeId: string, graph: DirectedGraph): string | undefined {
+  const inEdges = graph.inEdges(nodeId).filter((e) => !isAttachEdge(e));
+  if (inEdges.length !== 1) {
+    return undefined;
+  }
+  const srcNode = graph.getNode(inEdges[0].source);
+  if (srcNode?.data?.$type !== 'bpmn:BoundaryEvent') {
+    return undefined;
+  }
+  return srcNode.data?.attachedToRef?.id || srcNode.data?.attachedToRef;
+}
+
+function collectForwardReachable(startId: string, graph: DirectedGraph): Set<string> {
+  const queue = graph
+    .outEdges(startId)
+    .filter((e) => !isAttachEdge(e))
+    .map((e) => e.target);
+  const visited = new Set<string>(queue);
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    for (const e of graph.outEdges(id)) {
+      if (!isAttachEdge(e) && !visited.has(e.target)) {
+        visited.add(e.target);
+        queue.push(e.target);
+      }
+    }
+  }
+  return visited;
+}
+
+function boundaryTargetRejoinsHost(nodeId: string, hostId: string, graph: DirectedGraph): boolean {
+  const hostReachable = collectForwardReachable(hostId, graph);
+  for (const id of collectForwardReachable(nodeId, graph)) {
+    if (hostReachable.has(id)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function resolveRankCollisions(
@@ -623,6 +744,15 @@ function resolveRankCollisions(
     const tB = tracks.get(b.id) || 0;
     if (tA !== tB) {
       return tA - tB;
+    }
+    const hostA = getBoundaryHostId(a.id, graph);
+    const hostB = getBoundaryHostId(b.id, graph);
+    if (hostA !== undefined && hostA === hostB) {
+      const aRejoins = boundaryTargetRejoinsHost(a.id, hostA, graph);
+      const bRejoins = boundaryTargetRejoinsHost(b.id, hostB, graph);
+      if (aRejoins !== bRejoins) {
+        return aRejoins ? -1 : 1;
+      }
     }
     const oA = a.order ?? 0;
     const oB = b.order ?? 0;

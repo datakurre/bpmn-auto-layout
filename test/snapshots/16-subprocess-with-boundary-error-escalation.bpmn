@@ -69,56 +69,56 @@
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_Rollback_di" bpmnElement="Task_Rollback">
-        <dc:Bounds x="1024" y="280" width="100" height="80" />
+        <dc:Bounds x="1024" y="400" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="End_Failed_di" bpmnElement="End_Failed">
-        <dc:Bounds x="1326" y="302" width="36" height="36" />
+        <dc:Bounds x="1326" y="422" width="36" height="36" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="1298" y="348" width="92" height="14" />
+          <dc:Bounds x="1298" y="468" width="92" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_NotifyOps_di" bpmnElement="Task_NotifyOps">
-        <dc:Bounds x="1024" y="400" width="100" height="80" />
+        <dc:Bounds x="1024" y="280" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Gate_MergeDownstream_di" bpmnElement="Gate_MergeDownstream">
-        <dc:Bounds x="1184" y="415" width="50" height="50" />
+        <dc:Bounds x="1184" y="115" width="50" height="50" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="1179" y="471" width="60" height="14" />
+          <dc:Bounds x="1179" y="95" width="60" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Task_Confirm_di" bpmnElement="Task_Confirm">
-        <dc:Bounds x="1294" y="400" width="100" height="80" />
+        <dc:Bounds x="1294" y="100" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="End_Success_di" bpmnElement="End_Success">
-        <dc:Bounds x="1454" y="422" width="36" height="36" />
+        <dc:Bounds x="1454" y="122" width="36" height="36" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="1433" y="468" width="78" height="14" />
+          <dc:Bounds x="1433" y="168" width="78" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Boundary_PaymentError_di" bpmnElement="Boundary_PaymentError">
-        <dc:Bounds x="822" y="202" width="36" height="36" />
+        <dc:Bounds x="366" y="202" width="36" height="36" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="855" y="235" width="86" height="14" />
+          <dc:Bounds x="399" y="235" width="86" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="Boundary_SlowTimer_di" bpmnElement="Boundary_SlowTimer">
-        <dc:Bounds x="366" y="202" width="36" height="36" />
+        <dc:Bounds x="822" y="202" width="36" height="36" />
         <bpmndi:BPMNLabel>
-          <dc:Bounds x="399" y="235" width="120" height="14" />
+          <dc:Bounds x="855" y="235" width="120" height="14" />
         </bpmndi:BPMNLabel>
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="Flow_Merge_di" bpmnElement="Flow_Merge">
-        <di:waypoint x="1234" y="440" />
-        <di:waypoint x="1294" y="440" />
+        <di:waypoint x="1234" y="140" />
+        <di:waypoint x="1294" y="140" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_Normal_di" bpmnElement="Flow_Normal">
         <di:waypoint x="868" y="140" />
-        <di:waypoint x="1209" y="140" />
-        <di:waypoint x="1209" y="415" />
+        <di:waypoint x="1184" y="140" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_Slow_Rejoin_di" bpmnElement="Flow_Slow_Rejoin">
-        <di:waypoint x="1124" y="440" />
-        <di:waypoint x="1184" y="440" />
+        <di:waypoint x="1124" y="320" />
+        <di:waypoint x="1209" y="320" />
+        <di:waypoint x="1209" y="165" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
         <di:waypoint x="136" y="140" />
@@ -129,22 +129,22 @@
         <di:waypoint x="356" y="140" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_Done_di" bpmnElement="Flow_Done">
-        <di:waypoint x="1394" y="440" />
-        <di:waypoint x="1454" y="440" />
+        <di:waypoint x="1394" y="140" />
+        <di:waypoint x="1454" y="140" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_Err_di" bpmnElement="Flow_Err">
-        <di:waypoint x="840" y="238" />
-        <di:waypoint x="840" y="320" />
-        <di:waypoint x="1024" y="320" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_Err_End_di" bpmnElement="Flow_Err_End">
-        <di:waypoint x="1124" y="320" />
-        <di:waypoint x="1326" y="320" />
-      </bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="Flow_Slow_di" bpmnElement="Flow_Slow">
         <di:waypoint x="384" y="238" />
         <di:waypoint x="384" y="440" />
         <di:waypoint x="1024" y="440" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Err_End_di" bpmnElement="Flow_Err_End">
+        <di:waypoint x="1124" y="440" />
+        <di:waypoint x="1326" y="440" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_Slow_di" bpmnElement="Flow_Slow">
+        <di:waypoint x="840" y="238" />
+        <di:waypoint x="840" y="320" />
+        <di:waypoint x="1024" y="320" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="SF_1_di" bpmnElement="SF_1">
         <di:waypoint x="422" y="135" />

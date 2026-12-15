@@ -244,4 +244,21 @@ describe('orthogonal-router', () => {
     expect(stepAB).toBe(190);
     expect(stepBA).toBe(stepAB);
   });
+
+  it('falls back to downward feedback when local upward band is obstructed above boundary host', () => {
+    const src: Bounds = { x: 400, y: 200, width: 50, height: 50 };
+    const tgt: Bounds = { x: 100, y: 200, width: 50, height: 50 };
+    const host: Bounds = { x: 220, y: 185, width: 100, height: 80 };
+    const bnd: Bounds = { x: 252, y: 247, width: 36, height: 36 };
+    // Overlaps localChannelY band (localTopY = 185, localChannelY = 145) while sitting above maxY - 60 (140)
+    const bandBlocker: Bounds = { x: 220, y: 60, width: 100, height: 75 };
+
+    const waypoints = routeOrthogonalEdge(src, tgt, [src, tgt, host, bnd, bandBlocker]);
+    expect(waypoints[0].y).toBeGreaterThan(src.y);
+
+    // Clear band above host, but vertical climb above srcTopX (425) is obstructed
+    const climbBlocker: Bounds = { x: 400, y: 150, width: 50, height: 25 };
+    const climbWaypoints = routeOrthogonalEdge(src, tgt, [src, tgt, host, bnd, climbBlocker]);
+    expect(climbWaypoints[0].y).toBeGreaterThan(src.y);
+  });
 });

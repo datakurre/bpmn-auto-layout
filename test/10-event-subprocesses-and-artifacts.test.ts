@@ -305,6 +305,43 @@ describe('Iteration 10: Event Sub-Processes & Artifacts', () => {
     expect(resultXml).toContain('Note_Side');
   });
 
+  it('falls back to above and side artifact slots when preferred vertical slots are occupied', async () => {
+    const { placeHostArtifacts } = await import('../src/hierarchy/artifact-layout');
+
+    const hostBounds = { x: 200, y: 200, width: 100, height: 80 };
+    const boundsMap1 = new Map<string, any>([
+      ['Host_1', hostBounds],
+      ['Blocker_Below', { x: 225, y: 310, width: 50, height: 50 }],
+    ]);
+    placeHostArtifacts(
+      [{ id: 'Store_AboveFallback', $type: 'bpmn:DataStoreReference' }],
+      hostBounds,
+      { boundsMap: boundsMap1, shapes: [] }
+    );
+    expect(boundsMap1.get('Store_AboveFallback')!.y).toBeLessThan(hostBounds.y);
+
+    // Block both above and below so DataStoreReference and DataObjectReference fall back to side.
+    const boundsMap2 = new Map<string, any>([
+      ['Host_1', hostBounds],
+      ['Blocker_Above', { x: 225, y: 120, width: 50, height: 50 }],
+      ['Blocker_Below', { x: 225, y: 310, width: 50, height: 50 }],
+    ]);
+    placeHostArtifacts(
+      [
+        { id: 'Store_SideFallback', $type: 'bpmn:DataStoreReference' },
+        { id: 'Doc_SideFallback', $type: 'bpmn:DataObjectReference' },
+      ],
+      hostBounds,
+      { boundsMap: boundsMap2, shapes: [] }
+    );
+    expect(boundsMap2.get('Store_SideFallback')!.x).toBeGreaterThan(
+      hostBounds.x + hostBounds.width
+    );
+    expect(boundsMap2.get('Doc_SideFallback')!.x).toBeGreaterThan(
+      boundsMap2.get('Store_SideFallback')!.x
+    );
+  });
+
   it('handles wrapping in layoutDisconnectedElements and empty scopes', () => {
     // Empty scope
     const emptyResult = layoutScope({ flowElements: [] });

@@ -504,6 +504,84 @@ interface GatewayCandidateContext {
   forwardSuccessors: Map<string, string[]>;
 }
 
+function hasRowShiftBlocker(
+  gBounds: Bounds,
+  targetX: number,
+  ctx: { unshiftedNodes: any[]; boundsMap: Map<string, Bounds> }
+): boolean {
+  const bandTop = gBounds.y;
+  const bandBottom = gBounds.y + gBounds.height;
+  const minRightX = gBounds.x + gBounds.width;
+  const maxRightX = targetX + gBounds.width;
+  return ctx.unshiftedNodes.some((n) => {
+    const b = ctx.boundsMap.get(n.id);
+    return (
+      b &&
+      b.y < bandBottom &&
+      b.y + b.height > bandTop &&
+      b.x + b.width > minRightX &&
+      b.x < maxRightX
+    );
+  });
+}
+
+function resolveGatewayShiftTarget(
+  params: {
+    node: any;
+    joinId: string;
+    gBounds: Bounds;
+    jBounds: Bounds;
+    obsBounds: Bounds;
+    otherNodes: any[];
+    nonJoinNodes: any[];
+  },
+  ctx: GatewayCandidateContext
+): { targetX: number; deltaX: number } | undefined {
+  const { node, joinId, gBounds, jBounds, obsBounds, otherNodes, nonJoinNodes } = params;
+  const shiftIds = new Set<string>([node.id, ...nonJoinNodes.map((n) => n.id)]);
+  const unshiftedNodes = ctx.regularNodes.filter((n) => !shiftIds.has(n.id));
+
+  const joinCenterX = Math.round(jBounds.x + jBounds.width / 2);
+  const joinAlignedX = Math.round(joinCenterX - gBounds.width / 2);
+  if (joinAlignedX > gBounds.x) {
+    const joinCorridorObstacle = findCorridorObstacle(otherNodes, {
+      gCenterX: joinCenterX,
+      yRange: { top: gBounds.y + gBounds.height, bottom: jBounds.y },
+      boundsMap: ctx.boundsMap,
+    });
+    const joinDeltaX = joinAlignedX - gBounds.x;
+    if (
+      !joinCorridorObstacle &&
+      !hasRowShiftBlocker(gBounds, joinAlignedX, { unshiftedNodes, boundsMap: ctx.boundsMap }) &&
+      !doesShiftCauseOverlap({ candidateGateway: node, deltaX: joinDeltaX, nonJoinNodes }, ctx)
+    ) {
+      return { targetX: joinAlignedX, deltaX: joinDeltaX };
+    }
+  }
+
+  const reachable = collectReachableNodes(node.id, ctx.forwardSuccessors);
+  const parallelNodes = ctx.regularNodes.filter((n) => !reachable.has(n.id) && n.id !== joinId);
+  const targetX = findNextColumnNodeX(
+    parallelNodes,
+    { minX: obsBounds.x + obsBounds.width, maxX: jBounds.x },
+    ctx.boundsMap
+  );
+  if (targetX === undefined || targetX <= gBounds.x) {
+    return undefined;
+  }
+
+  const deltaX = targetX - gBounds.x;
+  if (gBounds.x + deltaX + gBounds.width + 60 > jBounds.x) {
+    return undefined;
+  }
+
+  if (doesShiftCauseOverlap({ candidateGateway: node, deltaX, nonJoinNodes }, ctx)) {
+    return undefined;
+  }
+
+  return { targetX, deltaX };
+}
+
 function evaluateGatewayCandidate(
   node: any,
   ctx: GatewayCandidateContext
@@ -535,22 +613,6 @@ function evaluateGatewayCandidate(
   }
 
   const obsBounds = ctx.boundsMap.get(obstacle.id)!;
-  const reachable = collectReachableNodes(node.id, ctx.forwardSuccessors);
-  const parallelNodes = ctx.regularNodes.filter((n) => !reachable.has(n.id) && n.id !== joinId);
-  const targetX = findNextColumnNodeX(
-    parallelNodes,
-    { minX: obsBounds.x + obsBounds.width, maxX: jBounds.x },
-    ctx.boundsMap
-  );
-  if (targetX === undefined || targetX <= gBounds.x) {
-    return undefined;
-  }
-
-  const deltaX = targetX - gBounds.x;
-  if (gBounds.x + deltaX + gBounds.width + 60 > jBounds.x) {
-    return undefined;
-  }
-
   const nonJoinFlows = outgoing.filter((f) => f !== joinFlow);
   const nonJoinNodes = collectNonJoinSubtree(nonJoinFlows, {
     sequenceFlows: ctx.sequenceFlows,
@@ -558,7 +620,11 @@ function evaluateGatewayCandidate(
     nodeMap: ctx.nodeMap,
   });
 
-  if (doesShiftCauseOverlap({ candidateGateway: node, deltaX, nonJoinNodes }, ctx)) {
+  const shift = resolveGatewayShiftTarget(
+    { node, joinId, gBounds, jBounds, obsBounds, otherNodes, nonJoinNodes },
+    ctx
+  );
+  if (!shift) {
     return undefined;
   }
 
@@ -567,8 +633,8 @@ function evaluateGatewayCandidate(
     joinGateway: ctx.nodeMap.get(joinId)!,
     obstacleNode: obstacle,
     nonJoinNodes,
-    targetX,
-    deltaX,
+    targetX: shift.targetX,
+    deltaX: shift.deltaX,
   };
 }
 

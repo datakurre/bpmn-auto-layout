@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="Process_1" isExecutable="false">
+    <bpmn:startEvent id="Start_1" />
+    <bpmn:exclusiveGateway id="Split_4" name="Tier?" />
+    <bpmn:task id="Task_1" name="Express" />
+    <bpmn:task id="Task_2" name="Standard" />
+    <bpmn:task id="Task_3" name="Custom" />
+    <bpmn:task id="Task_4" name="Manual" />
+    <bpmn:exclusiveGateway id="Join_4" name="Merged" />
+    <bpmn:endEvent id="End_1" />
+    <bpmn:sequenceFlow id="F_Start" sourceRef="Start_1" targetRef="Split_4" />
+    <bpmn:sequenceFlow id="F_Out1" name="A" sourceRef="Split_4" targetRef="Task_1" />
+    <bpmn:sequenceFlow id="F_Out2" name="B" sourceRef="Split_4" targetRef="Task_2" />
+    <bpmn:sequenceFlow id="F_Out3" name="C" sourceRef="Split_4" targetRef="Task_3" />
+    <bpmn:sequenceFlow id="F_Out4" name="D" sourceRef="Split_4" targetRef="Task_4" />
+    <bpmn:sequenceFlow id="F_In1" sourceRef="Task_1" targetRef="Join_4" />
+    <bpmn:sequenceFlow id="F_In2" sourceRef="Task_2" targetRef="Join_4" />
+    <bpmn:sequenceFlow id="F_In3" sourceRef="Task_3" targetRef="Join_4" />
+    <bpmn:sequenceFlow id="F_In4" sourceRef="Task_4" targetRef="Join_4" />
+    <bpmn:sequenceFlow id="F_End" sourceRef="Join_4" targetRef="End_1" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Process_1">
+      <bpmndi:BPMNShape id="Start_1_di" bpmnElement="Start_1">
+        <dc:Bounds x="100" y="162" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Split_4_di" bpmnElement="Split_4">
+        <dc:Bounds x="196" y="155" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="173" y="152" width="32" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_1_di" bpmnElement="Task_1">
+        <dc:Bounds x="306" y="20" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_2_di" bpmnElement="Task_2">
+        <dc:Bounds x="306" y="140" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_3_di" bpmnElement="Task_3">
+        <dc:Bounds x="306" y="260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_4_di" bpmnElement="Task_4">
+        <dc:Bounds x="306" y="380" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Join_4_di" bpmnElement="Join_4">
+        <dc:Bounds x="466" y="275" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="503" y="272" width="42" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_1_di" bpmnElement="End_1">
+        <dc:Bounds x="576" y="282" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F_Out1_di" bpmnElement="F_Out1">
+        <di:waypoint x="221" y="155" />
+        <di:waypoint x="221" y="60" />
+        <di:waypoint x="306" y="60" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="231" y="101" width="20" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Out2_di" bpmnElement="F_Out2">
+        <di:waypoint x="246" y="180" />
+        <di:waypoint x="306" y="180" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="266" y="156" width="20" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Out3_di" bpmnElement="F_Out3">
+        <di:waypoint x="234" y="192" />
+        <di:waypoint x="280" y="192" />
+        <di:waypoint x="280" y="300" />
+        <di:waypoint x="306" y="300" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="290" y="239" width="20" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Out4_di" bpmnElement="F_Out4">
+        <di:waypoint x="221" y="205" />
+        <di:waypoint x="221" y="420" />
+        <di:waypoint x="306" y="420" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="231" y="306" width="20" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_End_di" bpmnElement="F_End">
+        <di:waypoint x="516" y="300" />
+        <di:waypoint x="576" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Start_di" bpmnElement="F_Start">
+        <di:waypoint x="136" y="180" />
+        <di:waypoint x="196" y="180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_In1_di" bpmnElement="F_In1">
+        <di:waypoint x="406" y="60" />
+        <di:waypoint x="491" y="60" />
+        <di:waypoint x="491" y="275" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_In2_di" bpmnElement="F_In2">
+        <di:waypoint x="406" y="180" />
+        <di:waypoint x="432" y="180" />
+        <di:waypoint x="432" y="288" />
+        <di:waypoint x="478" y="288" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_In3_di" bpmnElement="F_In3">
+        <di:waypoint x="406" y="300" />
+        <di:waypoint x="466" y="300" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_In4_di" bpmnElement="F_In4">
+        <di:waypoint x="406" y="420" />
+        <di:waypoint x="491" y="420" />
+        <di:waypoint x="491" y="325" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

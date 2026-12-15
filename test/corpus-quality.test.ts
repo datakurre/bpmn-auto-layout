@@ -41,9 +41,15 @@ import { scoreDiagram } from '../src/layout-metrics';
 //   added. (The third crossing in this fixture, LF_UW_Cond x LF_SLA_Flow, is a
 //   boundary-event exit edge and was never part of #99.)
 //
-// The baseline went 144 -> 152 only because 25-grant-review-collaboration (8
-// bends, 0 crossings) joined the corpus; every existing snapshot kept its
-// bend and crossing counts when headers and task boxes started fitting labels.
+// The baseline went 144 -> 152 when 25-grant-review-collaboration (8 bends,
+// 0 crossings) joined the corpus, 152 -> 192 / 12 -> 15 crossings when
+// Iterations 26-30 added 6 new snapshots (+39 bends, +3 crossings from multi-
+// association/pool tests) and switched 09-b2b-procurement's blocked message
+// flow to its top port (+1 bend, eliminating a collinear right-port overlap),
+// and 192 -> 209 bends (crossings still 15: -1 on 16-subprocess-with-boundary-
+// error-escalation, +1 on 31-lane-terminal-and-feedback-port) after Iterations
+// 31-32 added 3 new snapshots (+21 bends) and 09-order-fulfillment saved 4 bends
+// by aligning Payment OK directly over Sync Checks.
 describe('Corpus layout quality', () => {
   it('keeps total edge crossings and bends within the pinned baseline', async () => {
     const snapshotsDir = join(__dirname, 'snapshots');
@@ -66,7 +72,7 @@ describe('Corpus layout quality', () => {
 
     expect(totalShapeOverlaps).toBe(0);
     expect(totalEdgeShapeCrossings).toBe(0);
-    expect(totalCrossings).toBeLessThanOrEqual(12);
-    expect(totalBends).toBeLessThanOrEqual(152);
+    expect(totalCrossings).toBeLessThanOrEqual(15);
+    expect(totalBends).toBeLessThanOrEqual(209);
   });
 });

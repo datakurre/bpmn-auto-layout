@@ -305,6 +305,16 @@ describe('Iteration 13: Compensation Handlers', () => {
     const clearRightRoute = routeAssociationEdge(srcDiagonal, tgtDiagonal, [otherRowObstacle]);
     expect(clearRightRoute).toBeDefined();
     expect(clearRightRoute.length).toBe(3);
+
+    const tightSrc = { x: 300, y: 100, width: 36, height: 36 };
+    const tightTgt = { x: 100, y: 146, width: 100, height: 80 };
+    const tightSibling = { x: 10, y: 146, width: 50, height: 80 };
+    const tightFallback = routeAssociationEdge(tightSrc, tightTgt, {
+      obstacles: [tightSibling],
+      usedChannels: [{ y: 141, minX: 100, maxX: 350 }],
+    });
+    expect(tightFallback).toBeDefined();
+    expect(tightFallback[1].y).toBe(141);
   });
 
   it('handles compensation handler when association host is not in boundsMap', () => {

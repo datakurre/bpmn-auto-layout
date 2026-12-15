@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:collaboration id="Collaboration_1">
+    <bpmn:participant id="Pool_Buyer" name="Buyer" processRef="Proc_Buyer" />
+    <bpmn:participant id="Pool_Seller" name="Seller" processRef="Proc_Seller" />
+    <bpmn:messageFlow id="MF_Invoice" name="Commercial Invoice" sourceRef="Seller_SendInvoice" targetRef="Buyer_Await" />
+  </bpmn:collaboration>
+  <bpmn:process id="Proc_Buyer" isExecutable="false">
+    <bpmn:startEvent id="Buyer_Start" />
+    <bpmn:receiveTask id="Buyer_Await" name="Receive Invoice" />
+    <bpmn:endEvent id="Buyer_End" />
+    <bpmn:sequenceFlow id="BF_1" sourceRef="Buyer_Start" targetRef="Buyer_Await" />
+    <bpmn:sequenceFlow id="BF_2" sourceRef="Buyer_Await" targetRef="Buyer_End" />
+  </bpmn:process>
+  <bpmn:process id="Proc_Seller" isExecutable="false">
+    <bpmn:laneSet id="Proc_Seller_LaneSet">
+      <bpmn:lane id="Lane_SellerReview" name="Review">
+        <bpmn:flowNodeRef>Seller_Start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Seller_Fork</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Seller_Upper</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Seller_Join</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Seller_End</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_SellerBilling" name="Billing">
+        <bpmn:flowNodeRef>Seller_SendInvoice</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Seller_Start" />
+    <bpmn:parallelGateway id="Seller_Fork" name="Fork" />
+    <bpmn:task id="Seller_Upper" name="Review Terms" />
+    <bpmn:sendTask id="Seller_SendInvoice" name="Send Invoice" />
+    <bpmn:parallelGateway id="Seller_Join" name="Join" />
+    <bpmn:endEvent id="Seller_End" />
+    <bpmn:sequenceFlow id="SF_1" sourceRef="Seller_Start" targetRef="Seller_Fork" />
+    <bpmn:sequenceFlow id="SF_2" sourceRef="Seller_Fork" targetRef="Seller_Upper" />
+    <bpmn:sequenceFlow id="SF_3" sourceRef="Seller_Fork" targetRef="Seller_SendInvoice" />
+    <bpmn:sequenceFlow id="SF_4" sourceRef="Seller_Upper" targetRef="Seller_Join" />
+    <bpmn:sequenceFlow id="SF_5" sourceRef="Seller_SendInvoice" targetRef="Seller_Join" />
+    <bpmn:sequenceFlow id="SF_6" sourceRef="Seller_Join" targetRef="Seller_End" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1">
+      <bpmndi:BPMNShape id="Pool_Buyer_di" bpmnElement="Pool_Buyer">
+        <dc:Bounds x="100" y="80" width="652" height="130" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Pool_Seller_di" bpmnElement="Pool_Seller">
+        <dc:Bounds x="100" y="270" width="652" height="250" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_SellerReview_di" bpmnElement="Lane_SellerReview">
+        <dc:Bounds x="130" y="270" width="622" height="125" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_SellerBilling_di" bpmnElement="Lane_SellerBilling">
+        <dc:Bounds x="130" y="395" width="622" height="125" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Buyer_Start_di" bpmnElement="Buyer_Start">
+        <dc:Bounds x="150" y="127" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Buyer_Await_di" bpmnElement="Buyer_Await">
+        <dc:Bounds x="386" y="105" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Buyer_End_di" bpmnElement="Buyer_End">
+        <dc:Bounds x="546" y="127" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Seller_Start_di" bpmnElement="Seller_Start">
+        <dc:Bounds x="180" y="317" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Seller_Fork_di" bpmnElement="Seller_Fork">
+        <dc:Bounds x="276" y="310" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="285" y="290" width="28" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Seller_Upper_di" bpmnElement="Seller_Upper">
+        <dc:Bounds x="386" y="295" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Seller_SendInvoice_di" bpmnElement="Seller_SendInvoice">
+        <dc:Bounds x="386" y="415" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Seller_Join_di" bpmnElement="Seller_Join">
+        <dc:Bounds x="546" y="310" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="555" y="290" width="28" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Seller_End_di" bpmnElement="Seller_End">
+        <dc:Bounds x="656" y="317" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="BF_1_di" bpmnElement="BF_1">
+        <di:waypoint x="186" y="145" />
+        <di:waypoint x="386" y="145" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="BF_2_di" bpmnElement="BF_2">
+        <di:waypoint x="486" y="145" />
+        <di:waypoint x="546" y="145" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SF_2_di" bpmnElement="SF_2">
+        <di:waypoint x="326" y="335" />
+        <di:waypoint x="386" y="335" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SF_3_di" bpmnElement="SF_3">
+        <di:waypoint x="301" y="360" />
+        <di:waypoint x="301" y="455" />
+        <di:waypoint x="386" y="455" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SF_6_di" bpmnElement="SF_6">
+        <di:waypoint x="596" y="335" />
+        <di:waypoint x="656" y="335" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SF_1_di" bpmnElement="SF_1">
+        <di:waypoint x="216" y="335" />
+        <di:waypoint x="276" y="335" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SF_4_di" bpmnElement="SF_4">
+        <di:waypoint x="486" y="335" />
+        <di:waypoint x="546" y="335" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SF_5_di" bpmnElement="SF_5">
+        <di:waypoint x="486" y="455" />
+        <di:waypoint x="571" y="455" />
+        <di:waypoint x="571" y="360" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MF_Invoice_di" bpmnElement="MF_Invoice">
+        <di:waypoint x="436" y="415" />
+        <di:waypoint x="436" y="400" />
+        <di:waypoint x="506" y="400" />
+        <di:waypoint x="506" y="240" />
+        <di:waypoint x="436" y="240" />
+        <di:waypoint x="436" y="185" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="390" y="281" width="106" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

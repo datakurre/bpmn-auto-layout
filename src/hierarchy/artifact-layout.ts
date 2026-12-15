@@ -8,6 +8,7 @@
  */
 import { getElementDimensions } from '../di-constants';
 import { estimateTextAnnotationDimensions } from '../graph/label-layout';
+import { boxesOverlap } from '../layout-metrics';
 import type { Bounds, ElementDimension, Point } from '../types';
 import { maxOf, minOf } from '../utils';
 import { getRefId } from './subprocess-layout';
@@ -162,6 +163,61 @@ export function placeArtifactSide(
   }
 }
 
+function getPreferredVerticalSlots(
+  artifactType: string | undefined,
+  counts: { above: number; below: number }
+): Array<'above' | 'below'> {
+  if (artifactType === 'bpmn:DataStoreReference') {
+    return ['below', 'above'];
+  }
+  if (artifactType === 'bpmn:DataObjectReference') {
+    return ['above', 'below'];
+  }
+  if (counts.above === 0) {
+    return ['above', 'below'];
+  }
+  if (counts.below === 0) {
+    return ['below', 'above'];
+  }
+  return [];
+}
+
+function wouldArtifactCollide(
+  art: any,
+  pos: { x: number; y: number },
+  boundsMap: Map<string, Bounds>
+): boolean {
+  const dim = getArtifactDimensions(art);
+  const candidate: Bounds = { x: pos.x, y: pos.y, width: dim.width, height: dim.height };
+  for (const existing of boundsMap.values()) {
+    if (boxesOverlap(candidate, existing)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function pickArtifactPlacementSlot(
+  art: any,
+  hostBounds: Bounds,
+  state: { aboveCount: number; belowCount: number; boundsMap: Map<string, Bounds> }
+): 'above' | 'below' | 'side' {
+  const slots = getPreferredVerticalSlots(art.$type, {
+    above: state.aboveCount,
+    below: state.belowCount,
+  });
+  const dim = getArtifactDimensions(art);
+  const centeredX = Math.round(hostBounds.x + (hostBounds.width - dim.width) / 2);
+  for (const slot of slots) {
+    const y =
+      slot === 'above' ? hostBounds.y - 30 - dim.height : hostBounds.y + hostBounds.height + 30;
+    if (!wouldArtifactCollide(art, { x: centeredX, y }, state.boundsMap)) {
+      return slot;
+    }
+  }
+  return 'side';
+}
+
 export function placeHostArtifacts(
   artifacts: any[],
   hostBounds: Bounds,
@@ -172,13 +228,14 @@ export function placeHostArtifacts(
   const sideList: any[] = [];
 
   for (const art of artifacts) {
-    if (art.$type === 'bpmn:DataStoreReference') {
-      belowList.push(art);
-    } else if (art.$type === 'bpmn:DataObjectReference') {
+    const slot = pickArtifactPlacementSlot(art, hostBounds, {
+      aboveCount: aboveList.length,
+      belowCount: belowList.length,
+      boundsMap: ctx.boundsMap,
+    });
+    if (slot === 'above') {
       aboveList.push(art);
-    } else if (aboveList.length === 0) {
-      aboveList.push(art);
-    } else if (belowList.length === 0) {
+    } else if (slot === 'below') {
       belowList.push(art);
     } else {
       sideList.push(art);
@@ -263,7 +320,75 @@ function hasSiblingInRow(tgt: Bounds, obstacles: Bounds[]): boolean {
   );
 }
 
-function routeLeftwardDiagonal(src: Bounds, tgt: Bounds, obstacles?: Bounds[]): Point[] {
+export interface HorizontalChannel {
+  y: number;
+  minX: number;
+  maxX: number;
+}
+
+export interface AssociationRouteOptions {
+  obstacles?: Bounds[];
+  usedChannels?: HorizontalChannel[];
+}
+
+function normalizeAssociationRouteOptions(
+  options?: Bounds[] | AssociationRouteOptions
+): AssociationRouteOptions {
+  return Array.isArray(options) ? { obstacles: options } : (options ?? {});
+}
+
+function hasChannelConflict(
+  y: number,
+  xSpan: { minX: number; maxX: number },
+  usedChannels: HorizontalChannel[]
+): boolean {
+  return usedChannels.some(
+    (u) => Math.abs(y - u.y) < 12 && Math.min(xSpan.maxX, u.maxX) - Math.max(xSpan.minX, u.minX) > 2
+  );
+}
+
+function resolveClearAssociationMidY(
+  baseMidY: number,
+  ctx: {
+    xSpan: { minX: number; maxX: number };
+    limits: { minY: number; maxY: number };
+    filtered: Bounds[];
+    usedChannels?: HorizontalChannel[];
+    buildSteppedRoute: (midY: number) => Point[];
+  }
+): number {
+  if (!ctx.usedChannels || !hasChannelConflict(baseMidY, ctx.xSpan, ctx.usedChannels)) {
+    return baseMidY;
+  }
+  for (const delta of [14, -14, 28, -28, 42, -42]) {
+    const candidateY = baseMidY + delta;
+    if (
+      candidateY >= ctx.limits.minY &&
+      candidateY <= ctx.limits.maxY &&
+      !hasChannelConflict(candidateY, ctx.xSpan, ctx.usedChannels) &&
+      !isPathObstructed(ctx.buildSteppedRoute(candidateY), ctx.filtered)
+    ) {
+      return candidateY;
+    }
+  }
+  return baseMidY;
+}
+
+function recordAssociationChannels(waypoints: Point[], usedChannels: HorizontalChannel[]): void {
+  for (let i = 0; i < waypoints.length - 1; i++) {
+    const p1 = waypoints[i];
+    const p2 = waypoints[i + 1];
+    if (Math.abs(p1.y - p2.y) < 0.5 && Math.abs(p2.x - p1.x) > 2) {
+      usedChannels.push({
+        y: p1.y,
+        minX: Math.min(p1.x, p2.x),
+        maxX: Math.max(p1.x, p2.x),
+      });
+    }
+  }
+}
+
+function routeLeftwardDiagonal(src: Bounds, tgt: Bounds, opts?: AssociationRouteOptions): Point[] {
   const srcCenter: Point = {
     x: Math.round(src.x + src.width / 2),
     y: Math.round(src.y + src.height / 2),
@@ -283,7 +408,7 @@ function routeLeftwardDiagonal(src: Bounds, tgt: Bounds, obstacles?: Bounds[]): 
     { x: tgt.x + tgt.width, y: tgtCenter.y },
   ];
 
-  const filtered = filterObstacles(obstacles, src, tgt);
+  const filtered = filterObstacles(opts?.obstacles, src, tgt);
   const useTopOrBottom =
     isPathObstructed(candidateRightPort, filtered) || hasSiblingInRow(tgt, filtered);
 
@@ -291,17 +416,28 @@ function routeLeftwardDiagonal(src: Bounds, tgt: Bounds, obstacles?: Bounds[]): 
     return candidateRightPort;
   }
 
-  const midY = isAbove
+  const baseMidY = isAbove
     ? Math.round((src.y + src.height + tgt.y) / 2)
     : Math.round((src.y + tgt.y + tgt.height) / 2);
   const targetY = isAbove ? tgt.y : tgt.y + tgt.height;
-
-  const steppedRoute: Point[] = [
+  const limits = isAbove
+    ? { minY: src.y + src.height + 10, maxY: tgt.y - 10 }
+    : { minY: tgt.y + tgt.height + 10, maxY: src.y - 10 };
+  const buildSteppedRoute = (midY: number): Point[] => [
     p1,
     { x: p1.x, y: midY },
     { x: tgtCenter.x, y: midY },
     { x: tgtCenter.x, y: targetY },
   ];
+  const midY = resolveClearAssociationMidY(baseMidY, {
+    xSpan: { minX: Math.min(p1.x, tgtCenter.x), maxX: Math.max(p1.x, tgtCenter.x) },
+    limits,
+    filtered,
+    usedChannels: opts?.usedChannels,
+    buildSteppedRoute,
+  });
+
+  const steppedRoute = buildSteppedRoute(midY);
   if (!isPathObstructed(steppedRoute, filtered)) {
     return steppedRoute;
   }
@@ -334,7 +470,7 @@ function computeRightwardMidY(p1: Point, targetY: number, obstacles: Bounds[]): 
   return Math.round((lastBottom + p1.y) / 2);
 }
 
-function routeRightwardDiagonal(src: Bounds, tgt: Bounds, obstacles?: Bounds[]): Point[] {
+function routeRightwardDiagonal(src: Bounds, tgt: Bounds, opts?: AssociationRouteOptions): Point[] {
   const srcCenter: Point = {
     x: Math.round(src.x + src.width / 2),
     y: Math.round(src.y + src.height / 2),
@@ -352,7 +488,7 @@ function routeRightwardDiagonal(src: Bounds, tgt: Bounds, obstacles?: Bounds[]):
     { x: tgtCenter.x, y: targetY },
   ];
 
-  const filtered = filterObstacles(obstacles, src, tgt);
+  const filtered = filterObstacles(opts?.obstacles, src, tgt);
   const useTopOrBottom =
     isPathObstructed(candidateSidePort, filtered) || hasSiblingInRow(tgt, filtered);
 
@@ -364,14 +500,25 @@ function routeRightwardDiagonal(src: Bounds, tgt: Bounds, obstacles?: Bounds[]):
     x: srcCenter.x,
     y: isAbove ? src.y + src.height : src.y,
   };
-  const midY = computeRightwardMidY(p1, targetY, filtered);
-
-  const steppedRoute: Point[] = [
+  const baseMidY = computeRightwardMidY(p1, targetY, filtered);
+  const limits = isAbove
+    ? { minY: p1.y + 10, maxY: targetY - 10 }
+    : { minY: targetY + 10, maxY: p1.y - 10 };
+  const buildSteppedRoute = (midY: number): Point[] => [
     p1,
     { x: p1.x, y: midY },
     { x: tgtCenter.x, y: midY },
     { x: tgtCenter.x, y: targetY },
   ];
+  const midY = resolveClearAssociationMidY(baseMidY, {
+    xSpan: { minX: Math.min(p1.x, tgtCenter.x), maxX: Math.max(p1.x, tgtCenter.x) },
+    limits,
+    filtered,
+    usedChannels: opts?.usedChannels,
+    buildSteppedRoute,
+  });
+
+  const steppedRoute = buildSteppedRoute(midY);
   if (!isPathObstructed(steppedRoute, filtered)) {
     return steppedRoute;
   }
@@ -379,12 +526,16 @@ function routeRightwardDiagonal(src: Bounds, tgt: Bounds, obstacles?: Bounds[]):
   return [p1, { x: tgtCenter.x, y: p1.y }, { x: tgtCenter.x, y: targetY }];
 }
 
-function routeDiagonalAssociation(src: Bounds, tgt: Bounds, obstacles?: Bounds[]): Point[] {
+function routeDiagonalAssociation(
+  src: Bounds,
+  tgt: Bounds,
+  opts?: AssociationRouteOptions
+): Point[] {
   if (src.x + src.width <= tgt.x) {
-    return routeRightwardDiagonal(src, tgt, obstacles);
+    return routeRightwardDiagonal(src, tgt, opts);
   }
 
-  return routeLeftwardDiagonal(src, tgt, obstacles);
+  return routeLeftwardDiagonal(src, tgt, opts);
 }
 
 function routeVerticalDetour(
@@ -443,9 +594,10 @@ function routeVerticalDetour(
 export function routeAssociationEdge(
   sourceBounds: Bounds,
   targetBounds: Bounds,
-  obstacles?: Bounds[]
+  options?: Bounds[] | AssociationRouteOptions
 ): Point[] {
-  const filtered = filterObstacles(obstacles, sourceBounds, targetBounds);
+  const opts = normalizeAssociationRouteOptions(options);
+  const filtered = filterObstacles(opts.obstacles, sourceBounds, targetBounds);
   const overlapMinX = Math.max(sourceBounds.x, targetBounds.x);
   const overlapMaxX = Math.min(
     sourceBounds.x + sourceBounds.width,
@@ -504,7 +656,7 @@ export function routeAssociationEdge(
     }
   }
 
-  return routeDiagonalAssociation(sourceBounds, targetBounds, obstacles);
+  return routeDiagonalAssociation(sourceBounds, targetBounds, opts);
 }
 
 export function routeAssociations(
@@ -513,14 +665,16 @@ export function routeAssociations(
   edges: Array<{ element: any; waypoints: Point[]; isFeedback?: boolean }>
 ): void {
   const obstacles = [...boundsMap.values()];
+  const usedChannels: HorizontalChannel[] = [];
   for (const assoc of associations) {
     const srcId = getRefId(assoc.sourceRef);
     const tgtId = getRefId(assoc.targetRef);
     const srcBounds = boundsMap.get(srcId as string);
     const tgtBounds = boundsMap.get(tgtId as string);
     if (srcBounds && tgtBounds) {
-      const waypoints = routeAssociationEdge(srcBounds, tgtBounds, obstacles);
+      const waypoints = routeAssociationEdge(srcBounds, tgtBounds, { obstacles, usedChannels });
       edges.push({ element: assoc, waypoints });
+      recordAssociationChannels(waypoints, usedChannels);
     }
   }
 }

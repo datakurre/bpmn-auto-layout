@@ -22,6 +22,7 @@ export interface GatewayFlowInfo {
   isFeedback?: boolean;
   targetPort?: 'top' | 'bottom' | 'left' | 'right';
   isReturnPathTarget?: boolean;
+  feedbackBounds?: Bounds[];
 }
 
 export interface GatewayIncomingFlowInfo {
@@ -30,6 +31,7 @@ export interface GatewayIncomingFlowInfo {
   isFeedback?: boolean;
   targetPort?: 'top' | 'bottom' | 'left' | 'right';
   isReturnSource?: boolean;
+  feedbackBounds?: Bounds[];
 }
 
 export interface GatewayRouteOptions {
@@ -185,6 +187,7 @@ interface DirectRightOptions {
   stepXOffset: number;
   collinearTgtX?: number;
   allBounds?: Bounds[];
+  portOffsetY: number;
 }
 
 // Shared by any rightward, same-row (collinear) direct connection: if the
@@ -241,9 +244,77 @@ export function findClearStepX(
   return baseStepX;
 }
 
+function computeSideDiamondPort(gw: Bounds, side: 'left' | 'right', portOffsetY: number): Point {
+  const rx = gw.width / 2;
+  const ry = gw.height / 2;
+  const cy = Math.round(gw.y + ry);
+  const absDy = Math.abs(portOffsetY);
+  const dx = absDy === 0 ? 0 : Math.round(absDy * (rx / ry));
+  return {
+    x: side === 'right' ? gw.x + gw.width - dx : gw.x + dx,
+    y: cy + portOffsetY,
+  };
+}
+
+function distributeSideGroupOffsets(count: number, maxOffset: number, sign: -1 | 1): number[] {
+  if (count === 1) {
+    return [sign * Math.min(12, maxOffset)];
+  }
+  const high = Math.min(16, maxOffset);
+  const low = Math.min(8, high);
+  const offsets: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const t = (count - 1 - i) / (count - 1);
+    offsets.push(sign * Math.round(low + t * (high - low)));
+  }
+  return offsets;
+}
+
+function assignSidePortOffsets<T>(
+  flows: T[],
+  gw: Bounds,
+  getPeerBounds: (f: T) => Bounds
+): number[] {
+  if (flows.length <= 1) {
+    return flows.map(() => 0);
+  }
+  const gwCenterY = gw.y + gw.height / 2;
+  const maxOffset = Math.max(6, Math.floor(gw.height / 2) - 6);
+  const aboveIdx: number[] = [];
+  const centerIdx: number[] = [];
+  const belowIdx: number[] = [];
+
+  flows.forEach((f, idx) => {
+    const peer = getPeerBounds(f);
+    const peerCenterY = peer.y + peer.height / 2;
+    const diff = peerCenterY - gwCenterY;
+    if (diff < -2) {
+      aboveIdx.push(idx);
+    } else if (diff > 2) {
+      belowIdx.push(idx);
+    } else {
+      centerIdx.push(idx);
+    }
+  });
+
+  const offsets = new Array<number>(flows.length).fill(0);
+  for (let i = 1; i < centerIdx.length; i++) {
+    const step = Math.min(maxOffset, Math.ceil(i / 2) * 8);
+    offsets[centerIdx[i]] = i % 2 === 1 ? step : -step;
+  }
+  const aboveOffsets = distributeSideGroupOffsets(aboveIdx.length, maxOffset, -1);
+  aboveIdx.forEach((idx, i) => {
+    offsets[idx] = aboveOffsets[i];
+  });
+  const belowOffsets = distributeSideGroupOffsets(belowIdx.length, maxOffset, 1);
+  belowIdx.forEach((idx, i) => {
+    offsets[idx] = belowOffsets[i];
+  });
+  return offsets;
+}
+
 function routeDirectRight(gw: Bounds, tgt: Bounds, opts: DirectRightOptions): Point[] {
-  const exitX = gw.x + gw.width;
-  const exitY = Math.round(gw.y + gw.height / 2);
+  const { x: exitX, y: exitY } = computeSideDiamondPort(gw, 'right', opts.portOffsetY);
   const entryX = tgt.x;
   const entryY = Math.round(tgt.y + tgt.height / 2);
 
@@ -339,6 +410,7 @@ function routeDirectIncomingBottom(src: Bounds, gw: Bounds, obstacles?: Bounds[]
 interface DirectIncomingLeftOptions {
   stepXOffset: number;
   allBounds?: Bounds[];
+  portOffsetY: number;
 }
 
 export interface IncomingStepContext {
@@ -429,8 +501,7 @@ function routeDirectIncomingLeft(
 ): Point[] {
   const exitX = src.x + src.width;
   const exitY = Math.round(src.y + src.height / 2);
-  const entryX = gw.x;
-  const entryY = Math.round(gw.y + gw.height / 2);
+  const { x: entryX, y: entryY } = computeSideDiamondPort(gw, 'left', opts.portOffsetY);
 
   if (exitY === entryY) {
     const obstacles = getOtherObstacles({ allBounds: opts.allBounds, gw }, src);
@@ -476,6 +547,7 @@ interface TargetPortRouteOptions {
   exitPort: 'right' | 'bottom' | 'top';
   allBounds?: Bounds[];
   collinearTgtX?: number;
+  portOffsetY?: number;
 }
 
 function findObstacleAboveTarget(entryX: number, tgtY: number, obstacles: Bounds[]): number {
@@ -515,9 +587,18 @@ function routeOppositePortStep(exit: Point, entry: Point, obstacles: Bounds[]): 
   return null;
 }
 
+function getTargetRouteExit(gw: Bounds, opts: TargetPortRouteOptions): Point {
+  if (opts.exitPort === 'bottom') {
+    return { x: Math.round(gw.x + gw.width / 2), y: gw.y + gw.height };
+  }
+  if (opts.exitPort === 'top') {
+    return { x: Math.round(gw.x + gw.width / 2), y: gw.y };
+  }
+  return computeSideDiamondPort(gw, 'right', opts.portOffsetY!);
+}
+
 function routeToTargetTop(gw: Bounds, tgt: Bounds, opts: TargetPortRouteOptions): Point[] {
-  const exitX = opts.exitPort === 'bottom' ? Math.round(gw.x + gw.width / 2) : gw.x + gw.width;
-  const exitY = opts.exitPort === 'bottom' ? gw.y + gw.height : Math.round(gw.y + gw.height / 2);
+  const { x: exitX, y: exitY } = getTargetRouteExit(gw, opts);
   const entryX = Math.round(tgt.x + tgt.width / 2);
   const entryY = tgt.y;
 
@@ -581,8 +662,7 @@ function routeToTargetTop(gw: Bounds, tgt: Bounds, opts: TargetPortRouteOptions)
 }
 
 function routeToTargetBottom(gw: Bounds, tgt: Bounds, opts: TargetPortRouteOptions): Point[] {
-  const exitX = opts.exitPort === 'top' ? Math.round(gw.x + gw.width / 2) : gw.x + gw.width;
-  const exitY = opts.exitPort === 'top' ? gw.y : Math.round(gw.y + gw.height / 2);
+  const { x: exitX, y: exitY } = getTargetRouteExit(gw, opts);
   const entryX = Math.round(tgt.x + tgt.width / 2);
   const entryY = tgt.y + tgt.height;
 
@@ -960,6 +1040,7 @@ interface RightFlowRouteContext {
   allBounds?: Bounds[];
   stepOffset: number;
   collinearTgtX?: number;
+  portOffsetY: number;
 }
 
 function routeRightFlow(gw: Bounds, rf: GatewayFlowInfo, ctx: RightFlowRouteContext): Point[] {
@@ -968,6 +1049,7 @@ function routeRightFlow(gw: Bounds, rf: GatewayFlowInfo, ctx: RightFlowRouteCont
       exitPort: 'right',
       allBounds: ctx.allBounds,
       collinearTgtX: ctx.collinearTgtX,
+      portOffsetY: ctx.portOffsetY,
     });
   }
   if (rf.targetPort === 'bottom') {
@@ -975,12 +1057,14 @@ function routeRightFlow(gw: Bounds, rf: GatewayFlowInfo, ctx: RightFlowRouteCont
       exitPort: 'right',
       allBounds: ctx.allBounds,
       collinearTgtX: ctx.collinearTgtX,
+      portOffsetY: ctx.portOffsetY,
     });
   }
   return routeDirectRight(gw, rf.targetBounds, {
     stepXOffset: ctx.stepOffset,
     collinearTgtX: ctx.collinearTgtX,
     allBounds: ctx.allBounds,
+    portOffsetY: ctx.portOffsetY,
   });
 }
 
@@ -1046,7 +1130,10 @@ function separateOutgoingFeedbackFlows(
         hasOutgoingFeedback = true;
         continue;
       }
-      const waypoints = routeOrthogonalEdge(gw, f.targetBounds, options.allBounds);
+      const waypoints = routeOrthogonalEdge(gw, f.targetBounds, {
+        obstacles: options.allBounds,
+        feedbackLaneBounds: f.feedbackBounds,
+      });
       result.set(f.flow.id, waypoints);
       if (waypoints[0].y <= gw.y) {
         options.usedPorts?.add('top');
@@ -1071,20 +1158,22 @@ function routeAssignedRightFlows(
     return tgtCenterY === Math.round(gw.y + gw.height / 2);
   });
   const collinearTgtX = collinearFlow?.targetBounds.x;
+  const portOffsets = assignSidePortOffsets(assignments.rightFlows, gw, (rf) => rf.targetBounds);
 
   let stepOffset = 0;
-  for (const rf of assignments.rightFlows) {
+  assignments.rightFlows.forEach((rf, idx) => {
     result.set(
       rf.flow.id,
       routeRightFlow(gw, rf, {
         allBounds: options.allBounds,
         stepOffset,
         collinearTgtX,
+        portOffsetY: portOffsets[idx],
       })
     );
     options.usedPorts?.add('right');
     stepOffset += 10;
-  }
+  });
 }
 
 /**
@@ -1181,7 +1270,10 @@ function routeIncomingFeedbackFlow(
     state.usedPorts.add(port);
     return isBottom;
   }
-  const waypoints = routeOrthogonalEdge(f.sourceBounds, gw, options.allBounds);
+  const waypoints = routeOrthogonalEdge(f.sourceBounds, gw, {
+    obstacles: options.allBounds,
+    feedbackLaneBounds: f.feedbackBounds,
+  });
   state.routes.set(f.flow.id, waypoints);
   const lastPt = waypoints[waypoints.length - 1];
   if (lastPt.y <= gw.y) {
@@ -1196,6 +1288,31 @@ function routeIncomingFeedbackFlow(
   return false;
 }
 
+function isHorizontalLeftEntryAtCenter(waypoints: Point[], gw: Bounds): boolean {
+  if (waypoints.length < 3) {
+    return false;
+  }
+  const last = waypoints[waypoints.length - 1];
+  const prev = waypoints[waypoints.length - 2];
+  return (
+    last.x === gw.x &&
+    Math.abs(last.y - (gw.y + gw.height / 2)) <= 2 &&
+    prev.y === last.y &&
+    prev.x < last.x
+  );
+}
+
+function offsetFeedbackLeftEntry(waypoints: Point[], gw: Bounds, allBounds: Bounds[]): Point[] {
+  const prev = waypoints[waypoints.length - 2];
+  const maxOffset = Math.max(6, Math.floor(gw.height / 2) - 6);
+  const dock = computeSideDiamondPort(gw, 'left', Math.min(12, maxOffset));
+  const obstacles = allBounds.filter((b) => b !== gw);
+  if (!isHorizontalCorridorClear(dock.y, { start: prev.x, end: dock.x }, obstacles)) {
+    return waypoints;
+  }
+  return [...waypoints.slice(0, -2), { x: prev.x, y: dock.y }, dock];
+}
+
 /**
  * Routes all incoming edges to a gateway, handling feedback and return-path entries first
  * (on `right`/`bottom` docks), then assigning `top`, `bottom`, and staggered `left`
@@ -1207,10 +1324,12 @@ export function routeGatewayIncomingEdges(
 ): { routes: Map<string, Point[]>; usedPorts: Set<'top' | 'bottom' | 'left' | 'right'> } {
   const routes = new Map<string, Point[]>();
   const usedPorts = options.usedPorts || new Set<'top' | 'bottom' | 'left' | 'right'>();
+  const hasPreExistingLeftPort = usedPorts.has('left');
   const gw = options.gatewayBounds;
   const gwCenterY = gw.y + gw.height / 2;
 
   const forwardFlows: GatewayIncomingFlowInfo[] = [];
+  const feedbackLeftFlowIds: string[] = [];
   let hasIncomingFeedback = Boolean(options.hasIncomingFeedback);
   const state: IncomingRoutingState = { routes, usedPorts };
 
@@ -1219,6 +1338,9 @@ export function routeGatewayIncomingEdges(
     if (f.isFeedback || isBackwards) {
       if (routeIncomingFeedbackFlow(f, options, state)) {
         hasIncomingFeedback = true;
+      }
+      if (isHorizontalLeftEntryAtCenter(routes.get(f.flow.id)!, gw)) {
+        feedbackLeftFlowIds.push(f.flow.id);
       }
     } else {
       forwardFlows.push(f);
@@ -1236,6 +1358,12 @@ export function routeGatewayIncomingEdges(
     gw,
     allBounds: options.allBounds,
   });
+
+  if (assignments.leftFlows.length > 0 || hasPreExistingLeftPort) {
+    for (const id of feedbackLeftFlowIds) {
+      routes.set(id, offsetFeedbackLeftEntry(routes.get(id)!, gw, options.allBounds!));
+    }
+  }
 
   if (assignments.topFlow) {
     routes.set(
@@ -1257,18 +1385,20 @@ export function routeGatewayIncomingEdges(
     usedPorts.add('bottom');
   }
 
+  const leftPortOffsets = assignSidePortOffsets(assignments.leftFlows, gw, (lf) => lf.sourceBounds);
   let stepOffset = 0;
-  for (const lf of assignments.leftFlows) {
+  assignments.leftFlows.forEach((lf, idx) => {
     routes.set(
       lf.flow.id,
       routeDirectIncomingLeft(lf.sourceBounds, gw, {
         stepXOffset: stepOffset,
         allBounds: options.allBounds,
+        portOffsetY: leftPortOffsets[idx],
       })
     );
     usedPorts.add('left');
     stepOffset -= 10;
-  }
+  });
 
   return { routes, usedPorts };
 }

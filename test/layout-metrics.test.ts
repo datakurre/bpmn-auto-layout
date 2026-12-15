@@ -175,4 +175,58 @@ describe('LayoutMetrics', () => {
     expect(score.compactness.aspectRatio).toBe(0);
     expect(score.compactness.densityRatio).toBe(0);
   });
+
+  it('detects horizontal and vertical collinear overlapping segments between different edges', async () => {
+    const collinearXml = `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="Process_1" isExecutable="false">
+    <bpmn:task id="T1" />
+    <bpmn:task id="T2" />
+    <bpmn:sequenceFlow id="F_H1" sourceRef="T1" targetRef="T2" />
+    <bpmn:sequenceFlow id="F_H2" sourceRef="T1" targetRef="T2" />
+    <bpmn:sequenceFlow id="F_V1" sourceRef="T1" targetRef="T2" />
+    <bpmn:sequenceFlow id="F_V2" sourceRef="T1" targetRef="T2" />
+    <bpmn:sequenceFlow id="F_H_Disjoint" sourceRef="T1" targetRef="T2" />
+    <bpmn:sequenceFlow id="F_SelfFold" sourceRef="T1" targetRef="T2" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Process_1">
+      <bpmndi:BPMNShape id="T1_di" bpmnElement="T1">
+        <dc:Bounds x="100" y="100" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="T2_di" bpmnElement="T2">
+        <dc:Bounds x="500" y="100" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F_H1_di" bpmnElement="F_H1">
+        <di:waypoint x="200" y="200" />
+        <di:waypoint x="350" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_H2_di" bpmnElement="F_H2">
+        <di:waypoint x="250" y="200" />
+        <di:waypoint x="400" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_H_Disjoint_di" bpmnElement="F_H_Disjoint">
+        <di:waypoint x="420" y="200" />
+        <di:waypoint x="490" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_V1_di" bpmnElement="F_V1">
+        <di:waypoint x="300" y="220" />
+        <di:waypoint x="300" y="340" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_V2_di" bpmnElement="F_V2">
+        <di:waypoint x="300" y="260" />
+        <di:waypoint x="300" y="380" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_SelfFold_di" bpmnElement="F_SelfFold">
+        <di:waypoint x="450" y="250" />
+        <di:waypoint x="450" y="320" />
+        <di:waypoint x="450" y="260" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>`;
+
+    const score = await scoreDiagram(collinearXml);
+    expect(score.metrics.collinearEdgeOverlaps).toBe(2);
+  });
 });

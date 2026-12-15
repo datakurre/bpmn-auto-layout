@@ -39,6 +39,7 @@ function hasObstacleBelow(pt: Point, endY: number, ctx: ObstacleCheckContext): b
 interface FeedbackSpanContext {
   minX: number;
   maxX: number;
+  loopCenterY: number;
 }
 
 function hasBoundaryEventBelowInSpan(span: FeedbackSpanContext, allBounds: Bounds[]): boolean {
@@ -51,6 +52,7 @@ function hasBoundaryEventBelowInSpan(span: FeedbackSpanContext, allBounds: Bound
       allBounds.some(
         (other) =>
           other !== b &&
+          Math.abs(other.y + other.height / 2 - span.loopCenterY) <= 80 &&
           b.x >= other.x &&
           b.x + b.width <= other.x + other.width &&
           b.y > other.y + other.height / 2
@@ -92,28 +94,91 @@ function hasBlockedDownwardFeedbackExit(
   );
 }
 
-function shouldUseUpwardFeedbackRoute(
+function resolveLocalUpwardChannelY(
   sourceBounds: Bounds,
   targetBounds: Bounds,
   allBounds: Bounds[]
-): boolean {
+): number | undefined {
   const minX = Math.min(sourceBounds.x, targetBounds.x);
   const maxX = Math.max(sourceBounds.x + sourceBounds.width, targetBounds.x + targetBounds.width);
   const maxY = Math.min(sourceBounds.y, targetBounds.y);
-  if (hasObstaclesAboveInSpan({ minX, maxX, maxY }, allBounds)) {
-    return false;
+  const maxBottomY = Math.max(
+    sourceBounds.y + sourceBounds.height,
+    targetBounds.y + targetBounds.height
+  );
+
+  let localTopY = maxY;
+  for (const b of allBounds) {
+    if (b.x + b.width >= minX && b.x <= maxX && b.y + b.height >= maxY - 60 && b.y <= maxBottomY) {
+      localTopY = Math.min(localTopY, b.y);
+    }
   }
-  if (sourceBounds.y + sourceBounds.height <= targetBounds.y) {
-    return true;
+  const localChannelY = localTopY - 40;
+  const ignore = [sourceBounds, targetBounds];
+  const bandBlocked = allBounds.some(
+    (b) =>
+      b !== sourceBounds &&
+      b !== targetBounds &&
+      b.x + b.width > minX &&
+      b.x < maxX &&
+      b.y < localChannelY + 20 &&
+      b.y + b.height > localChannelY - 20
+  );
+  if (bandBlocked) {
+    return undefined;
   }
+  const srcTopX = Math.round(sourceBounds.x + sourceBounds.width / 2);
+  const tgtTopX = Math.round(targetBounds.x + targetBounds.width / 2);
+  const climbBlocked =
+    isVerticalSpanBlocked(
+      srcTopX,
+      { start: localChannelY, end: sourceBounds.y },
+      { obstacles: allBounds, ignore }
+    ) ||
+    isVerticalSpanBlocked(
+      tgtTopX,
+      { start: localChannelY, end: targetBounds.y },
+      { obstacles: allBounds, ignore }
+    );
+  return climbBlocked ? undefined : localChannelY;
+}
+
+export interface OrthogonalRouteOptions {
+  obstacles?: Bounds[];
+  feedbackLaneBounds?: Bounds[];
+}
+
+function normalizeOrthogonalRouteOptions(
+  options?: Bounds[] | OrthogonalRouteOptions
+): OrthogonalRouteOptions {
+  return Array.isArray(options) ? { obstacles: options } : (options ?? {});
+}
+
+function resolveUpwardFeedbackChannelY(
+  sourceBounds: Bounds,
+  targetBounds: Bounds,
+  ctx: { allBounds: Bounds[]; feedbackBounds: Bounds[] }
+): number | undefined {
+  const minX = Math.min(sourceBounds.x, targetBounds.x);
+  const maxX = Math.max(sourceBounds.x + sourceBounds.width, targetBounds.x + targetBounds.width);
+  const maxY = Math.min(sourceBounds.y, targetBounds.y);
+  if (
+    sourceBounds.y + sourceBounds.height <= targetBounds.y &&
+    !hasObstaclesAboveInSpan({ minX, maxX, maxY }, ctx.feedbackBounds)
+  ) {
+    return computeChannelYTop(sourceBounds, targetBounds, ctx.feedbackBounds);
+  }
+  const loopCenterY = Math.round(
+    (sourceBounds.y + sourceBounds.height / 2 + targetBounds.y + targetBounds.height / 2) / 2
+  );
   if (
     Math.abs(sourceBounds.y - targetBounds.y) <= 20 &&
-    (hasBoundaryEventBelowInSpan({ minX, maxX }, allBounds) ||
-      hasBlockedDownwardFeedbackExit(sourceBounds, targetBounds, allBounds))
+    (hasBoundaryEventBelowInSpan({ minX, maxX, loopCenterY }, ctx.feedbackBounds) ||
+      hasBlockedDownwardFeedbackExit(sourceBounds, targetBounds, ctx.allBounds))
   ) {
-    return true;
+    return resolveLocalUpwardChannelY(sourceBounds, targetBounds, ctx.feedbackBounds);
   }
-  return false;
+  return undefined;
 }
 
 function computeChannelYTop(
@@ -522,8 +587,11 @@ function routeVerticalCollinearEdge(
 export function routeOrthogonalEdge(
   sourceBounds: Bounds,
   targetBounds: Bounds,
-  allBounds?: Bounds[]
+  options?: Bounds[] | OrthogonalRouteOptions
 ): Point[] {
+  const opts = normalizeOrthogonalRouteOptions(options);
+  const allBounds = opts.obstacles;
+  const feedbackBounds = opts.feedbackLaneBounds ?? allBounds;
   const vertCollinear = routeVerticalCollinearEdge(sourceBounds, targetBounds, allBounds);
   if (vertCollinear) {
     return vertCollinear;
@@ -581,9 +649,14 @@ export function routeOrthogonalEdge(
   }
 
   // Feedback loop upward if clear
-  if (allBounds && shouldUseUpwardFeedbackRoute(sourceBounds, targetBounds, allBounds)) {
-    const channelY = computeChannelYTop(sourceBounds, targetBounds, allBounds);
-    return computeUpwardFeedbackWaypoints(sourceBounds, targetBounds, channelY);
+  if (allBounds) {
+    const upwardChannelY = resolveUpwardFeedbackChannelY(sourceBounds, targetBounds, {
+      allBounds,
+      feedbackBounds: feedbackBounds!,
+    });
+    if (upwardChannelY !== undefined) {
+      return computeUpwardFeedbackWaypoints(sourceBounds, targetBounds, upwardChannelY);
+    }
   }
 
   // Forward wrapped edge (target is on a lower row and behind source)
@@ -592,8 +665,11 @@ export function routeOrthogonalEdge(
   }
 
   // Feedback loop (target is at or behind source)
-  const channelY = computeChannelY(sourceBounds, targetBounds, allBounds);
-  return computeFeedbackWaypoints(sourceBounds, targetBounds, { channelY, allBounds });
+  const channelY = computeChannelY(sourceBounds, targetBounds, feedbackBounds);
+  return computeFeedbackWaypoints(sourceBounds, targetBounds, {
+    channelY,
+    allBounds: feedbackBounds,
+  });
 }
 
 function routeForwardWrappedEdge(src: Bounds, tgt: Bounds): Point[] {

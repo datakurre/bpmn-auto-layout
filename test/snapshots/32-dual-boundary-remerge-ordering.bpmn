@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="Proc_Boundary" isExecutable="false">
+    <bpmn:startEvent id="Start_1" name="Start" />
+    <bpmn:subProcess id="Sub_Process" name="Process Order">
+      <bpmn:startEvent id="Sub_Start" name="Begin" />
+      <bpmn:task id="Sub_Task" name="Fulfill Item" />
+      <bpmn:endEvent id="Sub_End" name="Done" />
+      <bpmn:sequenceFlow id="SF1" sourceRef="Sub_Start" targetRef="Sub_Task" />
+      <bpmn:sequenceFlow id="SF2" sourceRef="Sub_Task" targetRef="Sub_End" />
+    </bpmn:subProcess>
+    <bpmn:boundaryEvent id="Bnd_Fatal" name="Critical Error" attachedToRef="Sub_Process">
+      <bpmn:errorEventDefinition />
+    </bpmn:boundaryEvent>
+    <bpmn:task id="Task_Rollback" name="Rollback Order" />
+    <bpmn:endEvent id="End_Failed" name="Failed">
+      <bpmn:errorEventDefinition />
+    </bpmn:endEvent>
+    <bpmn:boundaryEvent id="Bnd_Delay" name="SLA Delay" cancelActivity="false" attachedToRef="Sub_Process">
+      <bpmn:timerEventDefinition />
+    </bpmn:boundaryEvent>
+    <bpmn:task id="Task_Alert" name="Notify Delay" />
+    <bpmn:exclusiveGateway id="Merge_Post" name="Complete" />
+    <bpmn:endEvent id="End_Ok" name="Done" />
+    <bpmn:sequenceFlow id="F1" sourceRef="Start_1" targetRef="Sub_Process" />
+    <bpmn:sequenceFlow id="F_Main" sourceRef="Sub_Process" targetRef="Merge_Post" />
+    <bpmn:sequenceFlow id="F_End" sourceRef="Merge_Post" targetRef="End_Ok" />
+    <bpmn:sequenceFlow id="F_Fatal" sourceRef="Bnd_Fatal" targetRef="Task_Rollback" />
+    <bpmn:sequenceFlow id="F_FatalEnd" sourceRef="Task_Rollback" targetRef="End_Failed" />
+    <bpmn:sequenceFlow id="F_Delay" sourceRef="Bnd_Delay" targetRef="Task_Alert" />
+    <bpmn:sequenceFlow id="F_DelayMerge" sourceRef="Task_Alert" targetRef="Merge_Post" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Proc_Boundary">
+      <bpmndi:BPMNShape id="Start_1_di" bpmnElement="Start_1">
+        <dc:Bounds x="100" y="122" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="102" y="168" width="28" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Sub_Process_di" bpmnElement="Sub_Process" isExpanded="true">
+        <dc:Bounds x="196" y="60" width="352" height="160" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Sub_Start_di" bpmnElement="Sub_Start">
+        <dc:Bounds x="226" y="117" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="225" y="163" width="34" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Sub_Task_di" bpmnElement="Sub_Task">
+        <dc:Bounds x="322" y="95" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Sub_End_di" bpmnElement="Sub_End">
+        <dc:Bounds x="482" y="117" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="483" y="163" width="30" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Rollback_di" bpmnElement="Task_Rollback">
+        <dc:Bounds x="704" y="400" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Failed_di" bpmnElement="End_Failed">
+        <dc:Bounds x="974" y="422" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="971" y="468" width="38" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Alert_di" bpmnElement="Task_Alert">
+        <dc:Bounds x="704" y="280" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Merge_Post_di" bpmnElement="Merge_Post">
+        <dc:Bounds x="864" y="115" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="861" y="95" width="52" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Ok_di" bpmnElement="End_Ok">
+        <dc:Bounds x="974" y="122" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="975" y="168" width="30" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Bnd_Fatal_di" bpmnElement="Bnd_Fatal">
+        <dc:Bounds x="206" y="202" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="239" y="235" width="70" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Bnd_Delay_di" bpmnElement="Bnd_Delay">
+        <dc:Bounds x="502" y="202" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="535" y="235" width="60" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F_End_di" bpmnElement="F_End">
+        <di:waypoint x="914" y="140" />
+        <di:waypoint x="974" y="140" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Main_di" bpmnElement="F_Main">
+        <di:waypoint x="548" y="140" />
+        <di:waypoint x="864" y="140" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_DelayMerge_di" bpmnElement="F_DelayMerge">
+        <di:waypoint x="804" y="320" />
+        <di:waypoint x="889" y="320" />
+        <di:waypoint x="889" y="165" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1">
+        <di:waypoint x="136" y="140" />
+        <di:waypoint x="196" y="140" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Fatal_di" bpmnElement="F_Fatal">
+        <di:waypoint x="224" y="238" />
+        <di:waypoint x="224" y="440" />
+        <di:waypoint x="704" y="440" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_FatalEnd_di" bpmnElement="F_FatalEnd">
+        <di:waypoint x="804" y="440" />
+        <di:waypoint x="974" y="440" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Delay_di" bpmnElement="F_Delay">
+        <di:waypoint x="520" y="238" />
+        <di:waypoint x="520" y="320" />
+        <di:waypoint x="704" y="320" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SF1_di" bpmnElement="SF1">
+        <di:waypoint x="262" y="135" />
+        <di:waypoint x="322" y="135" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SF2_di" bpmnElement="SF2">
+        <di:waypoint x="422" y="135" />
+        <di:waypoint x="482" y="135" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

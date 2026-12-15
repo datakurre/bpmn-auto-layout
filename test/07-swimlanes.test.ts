@@ -137,14 +137,41 @@ describe('Iteration 7: Swimlanes (Pools & Lanes)', () => {
     expectImageSnapshotMatch(resultXml, '07-collaboration-message-flows');
   });
 
-  it('routes message flow around intermediate obstacle when source is above target', () => {
+  it('routes message flow around intermediate obstacle from top/bottom port when source is above target', () => {
     const src = { x: 100, y: 100, width: 100, height: 80 };
     const tgt = { x: 300, y: 500, width: 100, height: 80 };
     const obstacle = { x: 100, y: 200, width: 100, height: 80 };
     const waypoints = routeMessageFlow(src, tgt, [src, tgt, obstacle]);
-    expect(waypoints).toHaveLength(5);
-    expect(waypoints[0]).toEqual({ x: 200, y: 140 });
-    expect(waypoints[1].x).toBe(220);
+    expect(waypoints).toHaveLength(6);
+    expect(waypoints[0]).toEqual({ x: 150, y: 180 });
+    expect(waypoints[1]).toEqual({ x: 150, y: 190 });
+    expect(waypoints[2].x).toBe(220);
+
+    const sideObstacle = { x: 120, y: 200, width: 60, height: 80 };
+    const edgeSlotWaypoints = routeMessageFlow(src, tgt, [src, tgt, sideObstacle]);
+    expect(edgeSlotWaypoints).toHaveLength(4);
+    expect(edgeSlotWaypoints[0]).toEqual({ x: 190, y: 180 });
+
+    const stepBlocker = { x: 210, y: 185, width: 80, height: 200 };
+    const shiftedStepWaypoints = routeMessageFlow(src, tgt, [src, tgt, obstacle, stepBlocker]);
+    expect(shiftedStepWaypoints).toHaveLength(6);
+    expect(shiftedStepWaypoints[2].x).toBe(310);
+
+    const fixedSourceWaypoints = routeMessageFlow(src, tgt, {
+      obstacles: [src, tgt, obstacle],
+      sourcePortX: 140,
+    });
+    expect(fixedSourceWaypoints).toHaveLength(6);
+    expect(fixedSourceWaypoints[0]).toEqual({ x: 140, y: 180 });
+
+    const upObstacleAboveMid = { x: 100, y: 210, width: 300, height: 40 };
+    const upObstacleNearSrc = { x: 100, y: 390, width: 300, height: 60 };
+    const fixedUpWaypoints = routeMessageFlow(tgt, src, {
+      obstacles: [src, tgt, upObstacleAboveMid, upObstacleNearSrc],
+      sourcePortX: 350,
+    });
+    expect(fixedUpWaypoints).toHaveLength(6);
+    expect(fixedUpWaypoints[1].y).toBe(485);
 
     const defaultWaypoints = routeMessageFlow(src, tgt);
     expect(defaultWaypoints).toHaveLength(4);
@@ -396,11 +423,13 @@ describe('Iteration 7: Swimlanes (Pools & Lanes)', () => {
     const tgt = { x: 100, y: 400, width: 100, height: 80 };
     const obstacle = { x: 100, y: 200, width: 100, height: 80 };
     const blockedDownRoute = routeMessageFlow(src, tgt, { obstacles: [obstacle] });
-    expect(blockedDownRoute.length).toBe(5);
+    expect(blockedDownRoute.length).toBe(6);
+    expect(blockedDownRoute[0].y).toBe(src.y + src.height);
 
     // Collinear obstacle detection in routeMessageFlow (source below target)
     const blockedUpRoute = routeMessageFlow(tgt, src, { obstacles: [obstacle] });
-    expect(blockedUpRoute.length).toBe(5);
+    expect(blockedUpRoute.length).toBe(6);
+    expect(blockedUpRoute[0].y).toBe(tgt.y);
 
     // sourcePortX support when source is below target
     const srcPool = { x: 100, y: 500, width: 600, height: 100 };

@@ -82,6 +82,7 @@ export interface QualityMetrics {
   totalBends: number;
   totalEdgeLength: number;
   edgeCrossings: number;
+  collinearEdgeOverlaps: number;
 }
 
 export interface ContainerCompactness {

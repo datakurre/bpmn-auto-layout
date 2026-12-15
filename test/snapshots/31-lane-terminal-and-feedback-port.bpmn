@@ -1,0 +1,264 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:collaboration id="Collaboration_1">
+    <bpmn:participant id="Pool_Main" name="Order Operations" processRef="Proc_Main" />
+  </bpmn:collaboration>
+  <bpmn:process id="Proc_Main" isExecutable="false">
+    <bpmn:laneSet id="Proc_Main_LaneSet">
+      <bpmn:lane id="Lane_Upper" name="Intake">
+        <bpmn:flowNodeRef>Start_1</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Lower" name="Operations">
+        <bpmn:flowNodeRef>Split_Work</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_S1</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_S2</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Audit</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Bnd_Warn</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_HandleWarn</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Warn</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Merge_Long</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_PreLoop</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Bnd_Hold</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_HoldEsc</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Hold</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_LeadIn</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Merge_Loop</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Cycle</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Split_Loop</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>End_Done</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>Task_Retry</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="Start_1" name="Start" />
+    <bpmn:exclusiveGateway id="Split_Work" name="Check Path" />
+    <bpmn:task id="Task_S1" name="Step One" />
+    <bpmn:task id="Task_S2" name="Step Two" />
+    <bpmn:task id="Task_Audit" name="Run Audit" />
+    <bpmn:boundaryEvent id="Bnd_Warn" name="Audit Issue" attachedToRef="Task_Audit">
+      <bpmn:messageEventDefinition />
+    </bpmn:boundaryEvent>
+    <bpmn:task id="Task_HandleWarn" name="Handle Warning" />
+    <bpmn:endEvent id="End_Warn" name="Warning Logged" />
+    <bpmn:exclusiveGateway id="Merge_Long" name="Audit Sync" />
+    <bpmn:task id="Task_PreLoop" name="Prepare Delivery" />
+    <bpmn:boundaryEvent id="Bnd_Hold" name="Customs Hold" cancelActivity="false" attachedToRef="Task_PreLoop">
+      <bpmn:escalationEventDefinition />
+    </bpmn:boundaryEvent>
+    <bpmn:task id="Task_HoldEsc" name="File Customs" />
+    <bpmn:endEvent id="End_Hold" name="Customs Filed" />
+    <bpmn:task id="Task_LeadIn" name="Assign Carrier" />
+    <bpmn:exclusiveGateway id="Merge_Loop" name="Delivery Entry" />
+    <bpmn:task id="Task_Cycle" name="Attempt Delivery" />
+    <bpmn:exclusiveGateway id="Split_Loop" name="Delivered?" />
+    <bpmn:endEvent id="End_Done" name="Delivered" />
+    <bpmn:task id="Task_Retry" name="Reschedule Delivery" />
+    <bpmn:sequenceFlow id="F1" sourceRef="Start_1" targetRef="Split_Work" />
+    <bpmn:sequenceFlow id="F_Main1" sourceRef="Split_Work" targetRef="Task_S1" />
+    <bpmn:sequenceFlow id="F_Main2" sourceRef="Task_S1" targetRef="Task_S2" />
+    <bpmn:sequenceFlow id="F_Main3" sourceRef="Task_S2" targetRef="Merge_Long" />
+    <bpmn:sequenceFlow id="F_Alt1" sourceRef="Split_Work" targetRef="Task_Audit" />
+    <bpmn:sequenceFlow id="F_Alt2" sourceRef="Task_Audit" targetRef="Merge_Long" />
+    <bpmn:sequenceFlow id="F_Warn" sourceRef="Bnd_Warn" targetRef="Task_HandleWarn" />
+    <bpmn:sequenceFlow id="F_WarnEnd" sourceRef="Task_HandleWarn" targetRef="End_Warn" />
+    <bpmn:sequenceFlow id="F_ToPre" sourceRef="Merge_Long" targetRef="Task_PreLoop" />
+    <bpmn:sequenceFlow id="F_Hold" sourceRef="Bnd_Hold" targetRef="Task_HoldEsc" />
+    <bpmn:sequenceFlow id="F_HoldEnd" sourceRef="Task_HoldEsc" targetRef="End_Hold" />
+    <bpmn:sequenceFlow id="F_PreToLead" sourceRef="Task_PreLoop" targetRef="Task_LeadIn" />
+    <bpmn:sequenceFlow id="F_LeadToMerge" sourceRef="Task_LeadIn" targetRef="Merge_Loop" />
+    <bpmn:sequenceFlow id="F_Cycle" sourceRef="Merge_Loop" targetRef="Task_Cycle" />
+    <bpmn:sequenceFlow id="F_Split" sourceRef="Task_Cycle" targetRef="Split_Loop" />
+    <bpmn:sequenceFlow id="F_Done" name="Yes" sourceRef="Split_Loop" targetRef="End_Done" />
+    <bpmn:sequenceFlow id="F_ToRetry" name="No" sourceRef="Split_Loop" targetRef="Task_Retry" />
+    <bpmn:sequenceFlow id="F_Retry" name="Retry" sourceRef="Task_Retry" targetRef="Merge_Loop" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1">
+      <bpmndi:BPMNShape id="Pool_Main_di" bpmnElement="Pool_Main">
+        <dc:Bounds x="100" y="80" width="1656" height="525" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Upper_di" bpmnElement="Lane_Upper">
+        <dc:Bounds x="130" y="80" width="1626" height="120" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_Lower_di" bpmnElement="Lane_Lower">
+        <dc:Bounds x="130" y="200" width="1626" height="405" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_1_di" bpmnElement="Start_1">
+        <dc:Bounds x="180" y="122" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="182" y="168" width="28" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Split_Work_di" bpmnElement="Split_Work">
+        <dc:Bounds x="276" y="235" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="208" y="253" width="62" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_S1_di" bpmnElement="Task_S1">
+        <dc:Bounds x="386" y="220" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_S2_di" bpmnElement="Task_S2">
+        <dc:Bounds x="546" y="220" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Audit_di" bpmnElement="Task_Audit">
+        <dc:Bounds x="386" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_HandleWarn_di" bpmnElement="Task_HandleWarn">
+        <dc:Bounds x="706" y="500" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Warn_di" bpmnElement="End_Warn">
+        <dc:Bounds x="898" y="522" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="873" y="568" width="86" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Merge_Long_di" bpmnElement="Merge_Long">
+        <dc:Bounds x="731" y="235" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="726" y="215" width="60" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_PreLoop_di" bpmnElement="Task_PreLoop">
+        <dc:Bounds x="866" y="220" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_HoldEsc_di" bpmnElement="Task_HoldEsc">
+        <dc:Bounds x="1186" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Hold_di" bpmnElement="End_Hold">
+        <dc:Bounds x="1378" y="382" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1356" y="428" width="80" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_LeadIn_di" bpmnElement="Task_LeadIn">
+        <dc:Bounds x="1026" y="220" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Merge_Loop_di" bpmnElement="Merge_Loop">
+        <dc:Bounds x="1211" y="235" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1198" y="291" width="76" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Cycle_di" bpmnElement="Task_Cycle">
+        <dc:Bounds x="1346" y="220" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Split_Loop_di" bpmnElement="Split_Loop">
+        <dc:Bounds x="1506" y="235" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1500" y="215" width="58" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_Done_di" bpmnElement="End_Done">
+        <dc:Bounds x="1648" y="242" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1638" y="288" width="52" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_Retry_di" bpmnElement="Task_Retry">
+        <dc:Bounds x="1616" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Bnd_Warn_di" bpmnElement="Bnd_Warn">
+        <dc:Bounds x="418" y="422" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="451" y="455" width="62" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Bnd_Hold_di" bpmnElement="Bnd_Hold">
+        <dc:Bounds x="898" y="282" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="931" y="315" width="76" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="F_Main1_di" bpmnElement="F_Main1">
+        <di:waypoint x="326" y="260" />
+        <di:waypoint x="386" y="260" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Alt1_di" bpmnElement="F_Alt1">
+        <di:waypoint x="301" y="285" />
+        <di:waypoint x="301" y="400" />
+        <di:waypoint x="386" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_ToPre_di" bpmnElement="F_ToPre">
+        <di:waypoint x="781" y="260" />
+        <di:waypoint x="866" y="260" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Cycle_di" bpmnElement="F_Cycle">
+        <di:waypoint x="1261" y="260" />
+        <di:waypoint x="1346" y="260" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Done_di" bpmnElement="F_Done">
+        <di:waypoint x="1556" y="260" />
+        <di:waypoint x="1648" y="260" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1590" y="236" width="24" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_ToRetry_di" bpmnElement="F_ToRetry">
+        <di:waypoint x="1531" y="285" />
+        <di:waypoint x="1531" y="400" />
+        <di:waypoint x="1616" y="400" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1541" y="336" width="20" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F1_di" bpmnElement="F1">
+        <di:waypoint x="216" y="140" />
+        <di:waypoint x="301" y="140" />
+        <di:waypoint x="301" y="235" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Main3_di" bpmnElement="F_Main3">
+        <di:waypoint x="646" y="260" />
+        <di:waypoint x="731" y="260" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Alt2_di" bpmnElement="F_Alt2">
+        <di:waypoint x="486" y="400" />
+        <di:waypoint x="756" y="400" />
+        <di:waypoint x="756" y="285" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_LeadToMerge_di" bpmnElement="F_LeadToMerge">
+        <di:waypoint x="1126" y="260" />
+        <di:waypoint x="1211" y="260" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Retry_di" bpmnElement="F_Retry">
+        <di:waypoint x="1666" y="440" />
+        <di:waypoint x="1666" y="480" />
+        <di:waypoint x="1156" y="480" />
+        <di:waypoint x="1156" y="272" />
+        <di:waypoint x="1223" y="272" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1395" y="456" width="32" height="14" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Split_di" bpmnElement="F_Split">
+        <di:waypoint x="1446" y="260" />
+        <di:waypoint x="1506" y="260" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Main2_di" bpmnElement="F_Main2">
+        <di:waypoint x="486" y="260" />
+        <di:waypoint x="546" y="260" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Warn_di" bpmnElement="F_Warn">
+        <di:waypoint x="436" y="458" />
+        <di:waypoint x="436" y="540" />
+        <di:waypoint x="706" y="540" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_WarnEnd_di" bpmnElement="F_WarnEnd">
+        <di:waypoint x="806" y="540" />
+        <di:waypoint x="898" y="540" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_Hold_di" bpmnElement="F_Hold">
+        <di:waypoint x="916" y="318" />
+        <di:waypoint x="916" y="400" />
+        <di:waypoint x="1186" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_HoldEnd_di" bpmnElement="F_HoldEnd">
+        <di:waypoint x="1286" y="400" />
+        <di:waypoint x="1378" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="F_PreToLead_di" bpmnElement="F_PreToLead">
+        <di:waypoint x="966" y="260" />
+        <di:waypoint x="1026" y="260" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

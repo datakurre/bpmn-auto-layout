@@ -616,6 +616,112 @@ describe('Iteration 11: Event, Gateway, and Path Labels', () => {
       layoutPathLabel(edge, placedLabels, { shapes: [topObs, botObs], edges: [edge] });
       expect(edge.labelBounds).toBeDefined();
     });
+
+    it('falls back to a clear secondary edge segment when the longest segment is blocked', () => {
+      const edge: PlacedEdge = {
+        element: { id: 'F_Sec', $type: 'bpmn:SequenceFlow', name: 'Secondary Seg' },
+        waypoints: [
+          { x: 0, y: 50 },
+          { x: 20, y: 50 },
+          { x: 20, y: 150 },
+          { x: 240, y: 150 },
+        ],
+      };
+      const blockTop: PlacedShape = {
+        element: { id: 'Obs_LTop', $type: 'bpmn:Task' },
+        bounds: { x: 40, y: 100, width: 180, height: 45 },
+      };
+      const blockBot: PlacedShape = {
+        element: { id: 'Obs_LBot', $type: 'bpmn:Task' },
+        bounds: { x: 40, y: 155, width: 180, height: 45 },
+      };
+      const placedLabels: any[] = [];
+      layoutPathLabel(edge, placedLabels, { shapes: [blockTop, blockBot], edges: [edge] });
+      expect(edge.labelBounds).toBeDefined();
+      expect(edge.labelBounds!.y).toBeLessThan(120);
+
+      // Edge with all secondary segments shorter than 40px skips them cleanly
+      const shortSecEdge: PlacedEdge = {
+        element: { id: 'F_ShortSec', $type: 'bpmn:SequenceFlow', name: 'Blocked Label' },
+        waypoints: [
+          { x: 0, y: 50 },
+          { x: 20, y: 50 },
+          { x: 20, y: 150 },
+        ],
+      };
+      const blockV1: PlacedShape = {
+        element: { id: 'Obs_V1', $type: 'bpmn:Task' },
+        bounds: { x: 25, y: 60, width: 80, height: 80 },
+      };
+      const blockV2: PlacedShape = {
+        element: { id: 'Obs_V2', $type: 'bpmn:Task' },
+        bounds: { x: -65, y: 60, width: 80, height: 80 },
+      };
+      layoutPathLabel(shortSecEdge, [], { shapes: [blockV1, blockV2], edges: [shortSecEdge] });
+      expect(shortSecEdge.labelBounds).toBeDefined();
+
+      // Secondary segment >= 40px that is also blocked falls through to padded margins
+      const blockedSecEdge: PlacedEdge = {
+        element: { id: 'F_BlockedSec', $type: 'bpmn:SequenceFlow', name: 'All Blocked' },
+        waypoints: [
+          { x: 0, y: 50 },
+          { x: 60, y: 50 },
+          { x: 60, y: 200 },
+        ],
+      };
+      const blockSecShapes: PlacedShape[] = [
+        {
+          element: { id: 'B_V1', $type: 'bpmn:Task' },
+          bounds: { x: 65, y: 60, width: 90, height: 120 },
+        },
+        {
+          element: { id: 'B_V2', $type: 'bpmn:Task' },
+          bounds: { x: -35, y: 60, width: 90, height: 120 },
+        },
+        {
+          element: { id: 'B_H1', $type: 'bpmn:Task' },
+          bounds: { x: 0, y: 5, width: 60, height: 40 },
+        },
+        {
+          element: { id: 'B_H2', $type: 'bpmn:Task' },
+          bounds: { x: 0, y: 55, width: 60, height: 40 },
+        },
+      ];
+      layoutPathLabel(blockedSecEdge, [], { shapes: blockSecShapes, edges: [blockedSecEdge] });
+      expect(blockedSecEdge.labelBounds).toBeDefined();
+
+      // Gateway diagonal placement with string sourceRef edge
+      const gwDiagShape: PlacedShape = {
+        element: { id: 'GW_Diag', $type: 'bpmn:ExclusiveGateway', name: 'Route?' },
+        bounds: { x: 200, y: 200, width: 50, height: 50 },
+      };
+      const strEdges: PlacedEdge[] = [
+        { element: { id: 'F_S1', sourceRef: 'GW_Diag' }, waypoints: [] },
+      ];
+      const orthoBlockers: PlacedShape[] = [
+        {
+          element: { id: 'O_B', $type: 'bpmn:Task' },
+          bounds: { x: 180, y: 255, width: 90, height: 40 },
+        },
+        {
+          element: { id: 'O_T', $type: 'bpmn:Task' },
+          bounds: { x: 180, y: 155, width: 90, height: 40 },
+        },
+        {
+          element: { id: 'O_R', $type: 'bpmn:Task' },
+          bounds: { x: 255, y: 200, width: 80, height: 50 },
+        },
+        {
+          element: { id: 'O_L', $type: 'bpmn:Task' },
+          bounds: { x: 115, y: 200, width: 80, height: 50 },
+        },
+      ];
+      layoutElementLabel(gwDiagShape, [], {
+        shapes: [gwDiagShape, ...orthoBlockers],
+        edges: strEdges,
+      });
+      expect(gwDiagShape.labelBounds).toBeDefined();
+    });
   });
 
   describe('Adaptive Text Wrapping', () => {

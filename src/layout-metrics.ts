@@ -324,10 +324,35 @@ function countNonOrthogonalSegments(edges: ExtractedEdge[]): number {
   return nonOrthogonal;
 }
 
+function collinearSpanOverlaps(spanA: [number, number], spanB: [number, number]): boolean {
+  const minA = Math.min(spanA[0], spanA[1]);
+  const maxA = Math.max(spanA[0], spanA[1]);
+  const minB = Math.min(spanB[0], spanB[1]);
+  const maxB = Math.max(spanB[0], spanB[1]);
+  return Math.min(maxA, maxB) - Math.max(minA, minB) > 2;
+}
+
+function segmentsOverlapCollinearly(
+  segA: { p1: Point; p2: Point },
+  segB: { p1: Point; p2: Point }
+): boolean {
+  const aHoriz = Math.abs(segA.p1.y - segA.p2.y) < 0.5;
+  const bHoriz = Math.abs(segB.p1.y - segB.p2.y) < 0.5;
+  if (aHoriz && bHoriz && Math.abs(segA.p1.y - segB.p1.y) < 1) {
+    return collinearSpanOverlaps([segA.p1.x, segA.p2.x], [segB.p1.x, segB.p2.x]);
+  }
+  const aVert = Math.abs(segA.p1.x - segA.p2.x) < 0.5;
+  const bVert = Math.abs(segB.p1.x - segB.p2.x) < 0.5;
+  if (aVert && bVert && Math.abs(segA.p1.x - segB.p1.x) < 1) {
+    return collinearSpanOverlaps([segA.p1.y, segA.p2.y], [segB.p1.y, segB.p2.y]);
+  }
+  return false;
+}
+
 function evaluateQualityMetrics(edges: ExtractedEdge[]): QualityMetrics {
   let totalBends = 0;
   let totalEdgeLength = 0;
-  const segments: Array<{ p1: Point; p2: Point }> = [];
+  const segments: Array<{ edgeId: string; p1: Point; p2: Point }> = [];
 
   for (const edge of edges) {
     totalBends += Math.max(0, edge.waypoints.length - 2);
@@ -335,15 +360,22 @@ function evaluateQualityMetrics(edges: ExtractedEdge[]): QualityMetrics {
       const p1 = edge.waypoints[i];
       const p2 = edge.waypoints[i + 1];
       totalEdgeLength += Math.abs(p2.x - p1.x) + Math.abs(p2.y - p1.y);
-      segments.push({ p1, p2 });
+      segments.push({ edgeId: edge.id, p1, p2 });
     }
   }
 
   let edgeCrossings = 0;
+  let collinearEdgeOverlaps = 0;
   for (let i = 0; i < segments.length; i++) {
     for (let j = i + 1; j < segments.length; j++) {
       if (segmentsCross(segments[i], segments[j])) {
         edgeCrossings++;
+      }
+      if (
+        segments[i].edgeId !== segments[j].edgeId &&
+        segmentsOverlapCollinearly(segments[i], segments[j])
+      ) {
+        collinearEdgeOverlaps++;
       }
     }
   }
@@ -352,5 +384,6 @@ function evaluateQualityMetrics(edges: ExtractedEdge[]): QualityMetrics {
     totalBends,
     totalEdgeLength,
     edgeCrossings,
+    collinearEdgeOverlaps,
   };
 }
