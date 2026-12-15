@@ -2,7 +2,7 @@
   description = "bpmn-auto-layout";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     bpmn-to-image = {
       url = "github:datakurre/bpmn-to-image";
       inputs.nixpkgs.follows = "nixpkgs";
