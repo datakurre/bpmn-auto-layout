@@ -182,12 +182,12 @@ describe('cli', () => {
 
     const code1 = await runCli(['-v'], io);
     expect(code1).toBe(0);
-    expect(stdoutOutput).toBe('0.1.0\n');
+    expect(stdoutOutput).toBe('0.2.0\n');
 
     stdoutOutput = '';
     const code2 = await runCli(['--version'], io);
     expect(code2).toBe(0);
-    expect(stdoutOutput).toBe('0.1.0\n');
+    expect(stdoutOutput).toBe('0.2.0\n');
   });
 
   it('supports in-place layout via -i and --in-place', async () => {

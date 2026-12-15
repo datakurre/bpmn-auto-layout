@@ -8,7 +8,7 @@ Install directly from [GitHub Releases](https://github.com/datakurre/bpmn-auto-l
 
 ```bash
 # Pinned release
-npm install https://github.com/datakurre/bpmn-auto-layout/releases/download/v0.1.0/bpmn-auto-layout-0.1.0.tgz
+npm install https://github.com/datakurre/bpmn-auto-layout/releases/download/v0.2.0/bpmn-auto-layout-0.2.0.tgz
 
 # Latest release
 npm install https://github.com/datakurre/bpmn-auto-layout/releases/latest/download/bpmn-auto-layout.tgz

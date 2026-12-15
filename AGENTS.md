@@ -38,7 +38,7 @@ bpmn-auto-layout [options] [input] [output]
 - `-s, --spacing <number>`: Set `gridSpacing` (default `60`).
 - `--fit-activity-labels`: Allow stretching activities beyond `100x80` to fit long labels.
 - `--no-normalize-sizes`: With `--fit-activity-labels`, set `normalizeActivitySizes: false` (size each activity to its own label).
-- `-v, --version`: Print version (`0.1.0`).
+- `-v, --version`: Print version (`0.2.0`).
 - `-h, --help`: Show usage text.
 
 ---

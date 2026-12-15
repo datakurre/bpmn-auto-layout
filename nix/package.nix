@@ -12,7 +12,7 @@ buildNpmPackage {
 
   src = ../.;
 
-  npmDepsHash = "sha256-AFjgUvt6n8kskaG/Lzr/lPHIiMNGkLK+49Rg8+LYBxE=";
+  npmDepsHash = "sha256-5v5KRdoUHuCPRd8UxtmT69mBFO5pcBF5aey4+CzgD14=";
 
   npmBuildScript = "build";
 
